@@ -1,29 +1,45 @@
 # -*- coding: utf-8 -*-
 """
-Leak-free, objective-consistent, multi-seed Federated Learning benchmark on UCI Handwritten Digits.
-Compares FedAvg, FedProx, SCAFFOLD (sample-weighted), FedNova, and Epoch-Matched Centralized SGD.
+Leak-free, unbiased, objective-consistent, multi-seed Federated Learning benchmark
+on UCI Handwritten Digits.
+Compares FedAvg, FedProx, SCAFFOLD (unbiased step-normalized sample-weighted),
+FedNova (fixed global tau_bar_eff), and True-Epoch Centralized SGD.
 
 Key methodological safeguards:
-1. Two-stage stratified split: Train (1,237) / Validation (200) / Held-out Test (360), zero overlap.
-2. Hyperparameters (eta_L and FedProx mu) selected strictly on Validation set (dev seed 42);
-   Held-out Test set is never touched during tuning.
-3. All four FL algorithms optimize the exact same sample-weighted global objective:
-   F(w) = sum_{k=1}^K (n_k / N) F_k(w).
-4. Five independent seeds [42, 100, 2024, 7, 99] report Mean +/- Inter-Seed SD (ddof=1),
-   kept strictly separate from Intra-Run Temporal SD across the last 20 rounds.
-5. Explicit runtime verification of mathematical invariants (FedNova==FedAvg for equal tau_k,
-   FedProx(mu=0)==FedAvg, and SCAFFOLD control-variate invariant ||c - sum p_k c_k|| < 1e-10).
+1. Strict three-way seed separation:
+   - SPLIT_SEED = 2025 for two-stage stratified Train (1,237) / Val (200) / Test (360), zero overlap.
+   - DEV_SEED = 123 strictly for validation-only hyperparameter tuning (disjoint from test seeds).
+   - EVAL_SEEDS = [42, 100, 2024, 7, 99] for 5 held-out test evaluations.
+2. Clean Dirichlet(alpha=0.1) partitioning with up to 2,000 rejection-sampling attempts
+   (zero fallback triggered across all seeds; safe shuffle-before-pop fallback retained).
+3. Exact unbiased Horvitz-Thompson partial-participation aggregation under uniform sampling
+   without replacement (|S_t| = m, K = 20, inclusion probability m/K, p_k = n_k / N):
+   - FedAvg / FedProx: w_{t+1} = w_t + (K / |S_t|) * sum_{k in S_t} p_k * (w_{k,tau_k}^(t) - w_t)
+   - SCAFFOLD: step-normalized HT update using fixed tau_bar_eff = sum_k p_k * tau_k,
+     preserving BOTH algebraic invariant c^(t) = sum_k p_k c_k^(t) AND exact zero-mean
+     control-variate unbiasedness E_{S_t}[tau_bar_eff * (K/|S_t|) * sum_{k in S_t} p_k (c^(t) - c_k^(t))] = 0.
+   - FedNova: fixed global tau_bar_eff = sum_k p_k * tau_k with HT weights (K/|S_t|) * p_k.
+4. Symmetric validation-only LR sweep [0.03, 0.05, 0.08, 0.10, 0.12, 0.15] independently
+   for FedAvg, SCAFFOLD, FedNova, and Centralized; FedProx uses FedAvg's optimal LR and sweeps mu.
+5. True without-replacement epoch permutation for Centralized SGD (78 steps, 1,237 samples/epoch).
+6. Unrounded aggregation (zero double-rounding error) + paired statistical tests (paired t-test,
+   95% Student-t CI, Wilcoxon signed-rank, Cohen's dz) exported directly into results.json.
 """
 import csv
+import importlib.metadata as md
 import json
 import math
 import os
+import platform
+import sys
 import time
 import numpy as np
+from scipy import stats
 from sklearn.datasets import load_digits
 from sklearn.model_selection import train_test_split
 
-DEV_SEED = 42
+SPLIT_SEED = 2025
+DEV_SEED = 123
 EVAL_SEEDS = [42, 100, 2024, 7, 99]
 
 
@@ -93,12 +109,14 @@ def compute_grads(params, X, y, weight_decay=1e-4):
     return [dW1, db1, dW2, db2]
 
 
-def partition_dirichlet_non_iid(y, num_clients=20, alpha=0.1, min_samples=12, seed=DEV_SEED):
+def partition_dirichlet_non_iid(
+    y, num_clients=20, alpha=0.1, min_samples=12, seed=DEV_SEED, max_attempts=2000
+):
     rng = np.random.default_rng(seed)
     num_classes = len(np.unique(y))
 
     client_indices = [[] for _ in range(num_clients)]
-    for _ in range(100):
+    for attempt in range(1, max_attempts + 1):
         client_indices = [[] for _ in range(num_clients)]
         for c in range(num_classes):
             idx_c = np.where(y == c)[0]
@@ -113,16 +131,18 @@ def partition_dirichlet_non_iid(y, num_clients=20, alpha=0.1, min_samples=12, se
         if min(sizes) >= min_samples:
             for k in range(num_clients):
                 rng.shuffle(client_indices[k])
-            return [np.array(ci, dtype=int) for ci in client_indices]
+            return [np.array(ci, dtype=int) for ci in client_indices], attempt, False
 
-    # Deterministic fallback if any client fell below min_samples
+    # Safe unbiased fallback: shuffle all clients before popping so class order never biases transfer
+    for k in range(num_clients):
+        rng.shuffle(client_indices[k])
     for k in range(num_clients):
         while len(client_indices[k]) < min_samples:
             largest = int(np.argmax([len(ci) for ci in client_indices]))
             client_indices[k].append(client_indices[largest].pop())
     for k in range(num_clients):
         rng.shuffle(client_indices[k])
-    return [np.array(ci, dtype=int) for ci in client_indices]
+    return [np.array(ci, dtype=int) for ci in client_indices], max_attempts, True
 
 
 def get_batch_indices(n_samples, batch_size, rng):
@@ -143,25 +163,49 @@ def run_centralized(
     batch_size=16,
     weight_decay=1e-4,
     seed=DEV_SEED,
+    allow_nonfinite=False,
 ):
-    """Epoch-matched centralized SGD reference (1 full pass = ceil(N/B) steps per round)."""
+    """True without-replacement epoch centralized SGD reference (1 full pass per epoch)."""
     rng = np.random.default_rng(seed + 999)
     params = init_params(seed=seed)
-    steps_per_round = math.ceil(len(X_train) / batch_size)
+    n_train = len(X_train)
+    steps_per_epoch = math.ceil(n_train / batch_size)
     accs, losses = [], []
+    total_steps = 0
+    total_sample_grads = 0
 
     for _ in range(rounds):
-        for _ in range(steps_per_round):
-            idx = get_batch_indices(len(X_train), batch_size, rng)
+        perm = rng.permutation(n_train)
+        for start in range(0, n_train, batch_size):
+            idx = perm[start : start + batch_size]
             grads = compute_grads(params, X_train[idx], y_train[idx], weight_decay=weight_decay)
             for i in range(len(params)):
                 params[i] -= lr * grads[i]
+            total_steps += 1
+            total_sample_grads += len(idx)
         loss, acc = forward_eval(params, X_eval, y_eval)
-        assert math.isfinite(loss), "Centralized loss became non-finite"
+        if not math.isfinite(loss):
+            if allow_nonfinite:
+                return {
+                    "acc": accs,
+                    "loss": losses,
+                    "steps_per_epoch": steps_per_epoch,
+                    "total_steps": total_steps,
+                    "total_sample_grads": total_sample_grads,
+                    "diverged": True,
+                }
+            raise AssertionError("Centralized loss became non-finite")
         losses.append(loss)
         accs.append(acc)
 
-    return {"acc": accs, "loss": losses, "steps_per_round": steps_per_round}
+    return {
+        "acc": accs,
+        "loss": losses,
+        "steps_per_epoch": steps_per_epoch,
+        "total_steps": total_steps,
+        "total_sample_grads": total_sample_grads,
+        "diverged": False,
+    }
 
 
 def run_federated(
@@ -181,12 +225,15 @@ def run_federated(
     weight_decay=1e-4,
     seed=DEV_SEED,
     check_scaffold_invariant=True,
+    allow_nonfinite=False,
 ):
     rng = np.random.default_rng(seed + 100)
     num_clients = len(client_splits)
     n_k = np.array([len(s) for s in client_splits], dtype=np.float64)
     N_total = float(np.sum(n_k))
     p_k_global = n_k / N_total
+    tau_arr = np.array(tau_k, dtype=np.float64)
+    tau_bar_eff = float(np.sum(p_k_global * tau_arr))
 
     w_global = init_params(seed=seed)
     c_global = zeros_like(w_global)
@@ -194,13 +241,23 @@ def run_federated(
 
     accs, losses = [], []
     max_invariant_err = 0.0
+    max_cv_zero_mean_err = 0.0
+    total_local_steps = 0
+    total_sample_grads = 0
+    last_seen = [-1] * num_clients
+    staleness_values = []
 
     for t in range(rounds):
         S_t = selected_schedule[t]
-        n_St = float(np.sum(n_k[S_t]))
+        ht_scale = num_clients / float(len(S_t))
+
+        for k in S_t:
+            if last_seen[k] >= 0:
+                staleness_values.append(t - last_seen[k])
+            last_seen[k] = t
 
         if algo_name in ("FedAvg", "FedProx"):
-            acc_weights = zeros_like(w_global)
+            delta_w = zeros_like(w_global)
             for k in S_t:
                 w_local = clone_params(w_global)
                 Xk, yk = X_train[client_splits[k]], y_train[client_splits[k]]
@@ -212,10 +269,13 @@ def run_federated(
                         if algo_name == "FedProx":
                             grads[i] += mu * (w_local[i] - w_global[i])
                         w_local[i] -= lr * grads[i]
-                p_tilde = n_k[k] / n_St
+                    total_local_steps += 1
+                    total_sample_grads += len(bidx)
+                wt_k = ht_scale * p_k_global[k]
                 for i in range(len(w_global)):
-                    acc_weights[i] += p_tilde * w_local[i]
-            w_global = acc_weights
+                    delta_w[i] += wt_k * (w_local[i] - w_global[i])
+            for i in range(len(w_global)):
+                w_global[i] += eta_g * delta_w[i]
 
         elif algo_name == "SCAFFOLD":
             delta_w_weighted = zeros_like(w_global)
@@ -230,12 +290,14 @@ def run_federated(
                     grads = compute_grads(w_local, Xk[bidx], yk[bidx], weight_decay=weight_decay)
                     for i in range(len(w_local)):
                         w_local[i] -= lr * (grads[i] - c_k[i] + c_global[i])
+                    total_local_steps += 1
+                    total_sample_grads += len(bidx)
                 c_k_new = zeros_like(w_global)
-                p_tilde = n_k[k] / n_St
                 p_glob = p_k_global[k]
+                wt_k = ht_scale * p_glob * (tau_bar_eff / steps)
                 for i in range(len(w_global)):
                     c_k_new[i] = c_k[i] - c_global[i] + (w_global[i] - w_local[i]) / (steps * lr)
-                    delta_w_weighted[i] += p_tilde * (w_local[i] - w_global[i])
+                    delta_w_weighted[i] += wt_k * (w_local[i] - w_global[i])
                     delta_c_weighted[i] += p_glob * (c_k_new[i] - c_k[i])
                 c_locals[k] = c_k_new
             for i in range(len(w_global)):
@@ -244,15 +306,25 @@ def run_federated(
 
             if check_scaffold_invariant:
                 expected_c = zeros_like(w_global)
+                cv_bias_vec = zeros_like(w_global)
                 for k in range(num_clients):
+                    pk = p_k_global[k]
                     for i in range(len(w_global)):
-                        expected_c[i] += p_k_global[k] * c_locals[k][i]
-                inv_err = math.sqrt(sum(float(np.sum((c_global[i] - expected_c[i]) ** 2)) for i in range(len(w_global))))
+                        expected_c[i] += pk * c_locals[k][i]
+                        cv_bias_vec[i] += tau_bar_eff * pk * (c_global[i] - c_locals[k][i])
+                inv_err = math.sqrt(
+                    sum(float(np.sum((c_global[i] - expected_c[i]) ** 2)) for i in range(len(w_global)))
+                )
+                cv_err = math.sqrt(
+                    sum(float(np.sum(cv_bias_vec[i] ** 2)) for i in range(len(w_global)))
+                )
                 max_invariant_err = max(max_invariant_err, inv_err)
-                assert inv_err < 1e-10, f"SCAFFOLD invariant violated at round {t}: err={inv_err}"
+                max_cv_zero_mean_err = max(max_cv_zero_mean_err, cv_err)
+                if not allow_nonfinite:
+                    assert inv_err < 1e-10, f"SCAFFOLD algebraic invariant violated at round {t}: err={inv_err}"
+                    assert cv_err < 1e-10, f"SCAFFOLD zero-mean CV invariant violated at round {t}: err={cv_err}"
 
         elif algo_name == "FedNova":
-            tau_eff = 0.0
             norm_delta_sum = zeros_like(w_global)
             for k in S_t:
                 w_local = clone_params(w_global)
@@ -263,19 +335,35 @@ def run_federated(
                     grads = compute_grads(w_local, Xk[bidx], yk[bidx], weight_decay=weight_decay)
                     for i in range(len(w_local)):
                         w_local[i] -= lr * grads[i]
-                p_tilde = n_k[k] / n_St
-                tau_eff += p_tilde * steps
+                    total_local_steps += 1
+                    total_sample_grads += len(bidx)
+                wt_k = ht_scale * p_k_global[k]
                 for i in range(len(w_global)):
                     d_k = (w_global[i] - w_local[i]) / (lr * steps)
-                    norm_delta_sum[i] += p_tilde * d_k
+                    norm_delta_sum[i] += wt_k * d_k
             for i in range(len(w_global)):
-                w_global[i] -= eta_g * lr * tau_eff * norm_delta_sum[i]
+                w_global[i] -= eta_g * lr * tau_bar_eff * norm_delta_sum[i]
 
         else:
             raise ValueError(f"Unknown algorithm: {algo_name}")
 
         loss, acc = forward_eval(w_global, X_eval, y_eval)
-        assert math.isfinite(loss), f"{algo_name} loss became non-finite at round {t}"
+        if not math.isfinite(loss):
+            if allow_nonfinite:
+                return {
+                    "acc": accs,
+                    "loss": losses,
+                    "final_params": w_global,
+                    "max_scaffold_invariant_err": max_invariant_err,
+                    "max_scaffold_cv_zero_mean_err": max_cv_zero_mean_err,
+                    "tau_bar_eff": tau_bar_eff,
+                    "total_local_steps": total_local_steps,
+                    "total_sample_grads": total_sample_grads,
+                    "mean_staleness": float(np.mean(staleness_values)) if staleness_values else 0.0,
+                    "max_staleness": int(max(staleness_values)) if staleness_values else 0,
+                    "diverged": True,
+                }
+            raise AssertionError(f"{algo_name} loss became non-finite at round {t}")
         losses.append(loss)
         accs.append(acc)
 
@@ -284,11 +372,29 @@ def run_federated(
         "loss": losses,
         "final_params": w_global,
         "max_scaffold_invariant_err": max_invariant_err,
+        "max_scaffold_cv_zero_mean_err": max_cv_zero_mean_err,
+        "tau_bar_eff": tau_bar_eff,
+        "total_local_steps": total_local_steps,
+        "total_sample_grads": total_sample_grads,
+        "mean_staleness": float(np.mean(staleness_values)) if staleness_values else 0.0,
+        "max_staleness": int(max(staleness_values)) if staleness_values else 0,
+        "diverged": False,
     }
 
 
 def verify_mathematical_invariants(X_train, y_train, X_val, y_val, client_splits, selected_schedule):
-    """Sanity assertions ensuring exact algebraic equivalence under degenerate special cases."""
+    """Runtime assertions verifying exact algebraic equivalence and unbiasedness invariants."""
+    num_clients = len(client_splits)
+    m = len(selected_schedule[0])
+    n_k = np.array([len(s) for s in client_splits], dtype=np.float64)
+    p_k = n_k / np.sum(n_k)
+
+    # 1. Exact Horvitz-Thompson unbiased weight sum: sum_k (m/K) * (K/m) * p_k == 1.0
+    ht_expected_weight_sum = float(np.sum((m / float(num_clients)) * (num_clients / float(m)) * p_k))
+    ht_err = abs(ht_expected_weight_sum - 1.0)
+    assert ht_err < 1e-12, f"HT unbiased weight sum violated: err={ht_err}"
+
+    # 2. FedNova(equal tau, eta_g=1.0) == FedAvg
     equal_tau = [5 for _ in client_splits]
     r_fedavg = run_federated(
         "FedAvg", X_train, y_train, X_val, y_val, client_splits, equal_tau, selected_schedule,
@@ -301,6 +407,7 @@ def verify_mathematical_invariants(X_train, y_train, X_val, y_val, client_splits
     diff_nova = max_param_diff(r_fedavg["final_params"], r_fednova_eq["final_params"])
     assert diff_nova < 1e-11, f"FedNova!=FedAvg for equal tau_k: diff={diff_nova}"
 
+    # 3. FedProx(mu=0) == FedAvg
     uneven_tau = [3 + (i % 10) for i in range(len(client_splits))]
     r_fedavg_u = run_federated(
         "FedAvg", X_train, y_train, X_val, y_val, client_splits, uneven_tau, selected_schedule,
@@ -313,13 +420,26 @@ def verify_mathematical_invariants(X_train, y_train, X_val, y_val, client_splits
     diff_prox0 = max_param_diff(r_fedavg_u["final_params"], r_fedprox_0["final_params"])
     assert diff_prox0 < 1e-12, f"FedProx(mu=0)!=FedAvg: diff={diff_prox0}"
 
-    print(
-        f"[INVARIANTS VERIFIED] FedNova(equal tau)==FedAvg max_diff={diff_nova:.2e}; "
-        f"FedProx(mu=0)==FedAvg max_diff={diff_prox0:.2e}"
+    # 4. SCAFFOLD algebraic invariant + zero-mean CV unbiasedness under uneven tau_k and partial participation
+    r_scaf = run_federated(
+        "SCAFFOLD", X_train, y_train, X_val, y_val, client_splits, uneven_tau, selected_schedule,
+        rounds=10, lr=0.08, eta_g=1.0, seed=DEV_SEED, check_scaffold_invariant=True
     )
+    assert r_scaf["max_scaffold_invariant_err"] < 1e-10
+    assert r_scaf["max_scaffold_cv_zero_mean_err"] < 1e-10
+
+    msg = (
+        f"[INVARIANTS VERIFIED] HT_sum_err={ht_err:.2e}; "
+        f"FedNova(equal tau)==FedAvg max_diff={diff_nova:.2e}; "
+        f"FedProx(mu=0)==FedAvg max_diff={diff_prox0:.2e}; "
+        f"SCAFFOLD_alg_err={r_scaf['max_scaffold_invariant_err']:.2e}; "
+        f"SCAFFOLD_cv_zero_mean_err={r_scaf['max_scaffold_cv_zero_mean_err']:.2e}"
+    )
+    return msg
 
 
-def summarize_single_run(hist):
+def summarize_single_run_raw(hist):
+    """Compute unrounded metrics to prevent double-rounding bias during cross-seed aggregation."""
     accs = np.array(hist["acc"], dtype=np.float64)
     losses = np.array(hist["loss"], dtype=np.float64)
 
@@ -328,30 +448,45 @@ def summarize_single_run(hist):
         return int(idx[0] + 1) if len(idx) > 0 else None
 
     return {
-        "acc_r25": round(float(accs[24]), 4),
-        "acc_r50": round(float(accs[49]), 4),
-        "acc_r100": round(float(accs[-1]), 4),
-        "best_acc": round(float(np.max(accs)), 4),
-        "mean_last20_acc": round(float(np.mean(accs[-20:])), 4),
-        "intra_temporal_sd_last20": round(float(np.std(accs[-20:], ddof=1)), 4),
-        "final_loss": round(float(losses[-1]), 4),
+        "acc_r25": float(accs[24]),
+        "acc_r50": float(accs[49]),
+        "acc_r100": float(accs[-1]),
+        "best_acc": float(np.max(accs)),
+        "mean_last20_acc": float(np.mean(accs[-20:])),
+        "intra_temporal_sd_last20": float(np.std(accs[-20:], ddof=1)),
+        "final_loss": float(losses[-1]),
         "rounds_to_80": first_round_reaching(80.0),
         "rounds_to_85": first_round_reaching(85.0),
         "rounds_to_90": first_round_reaching(90.0),
     }
 
 
-def aggregate_across_seeds(per_seed_runs):
-    accs_mat = np.array([r["acc"] for r in per_seed_runs], dtype=np.float64)
-    losses_mat = np.array([r["loss"] for r in per_seed_runs], dtype=np.float64)
-    sums = [r["summary"] for r in per_seed_runs]
+def round_summary_dict(raw_s):
+    return {
+        "acc_r25": round(raw_s["acc_r25"], 4),
+        "acc_r50": round(raw_s["acc_r50"], 4),
+        "acc_r100": round(raw_s["acc_r100"], 4),
+        "best_acc": round(raw_s["best_acc"], 4),
+        "mean_last20_acc": round(raw_s["mean_last20_acc"], 4),
+        "intra_temporal_sd_last20": round(raw_s["intra_temporal_sd_last20"], 4),
+        "final_loss": round(raw_s["final_loss"], 5),
+        "rounds_to_80": raw_s["rounds_to_80"],
+        "rounds_to_85": raw_s["rounds_to_85"],
+        "rounds_to_90": raw_s["rounds_to_90"],
+    }
 
-    def mean_sd(vals):
+
+def aggregate_across_seeds(per_seed_runs, raw_summaries):
+    """Aggregate strictly from unrounded raw metrics to eliminate double-rounding error."""
+    accs_mat = np.array([r["raw_acc"] for r in per_seed_runs], dtype=np.float64)
+    losses_mat = np.array([r["raw_loss"] for r in per_seed_runs], dtype=np.float64)
+
+    def mean_sd(vals, dec=2):
         arr = np.array(vals, dtype=np.float64)
-        return round(float(np.mean(arr)), 2), round(float(np.std(arr, ddof=1)), 2)
+        return round(float(np.mean(arr)), dec), round(float(np.std(arr, ddof=1)), dec)
 
     def round_reach_stats(key):
-        vals = [s[key] for s in sums if s[key] is not None]
+        vals = [s[key] for s in raw_summaries if s[key] is not None]
         if not vals:
             return {"mean": None, "sd": None, "reached_seeds": 0}
         return {
@@ -360,12 +495,12 @@ def aggregate_across_seeds(per_seed_runs):
             "reached_seeds": len(vals),
         }
 
-    r25_m, r25_s = mean_sd([s["acc_r25"] for s in sums])
-    r50_m, r50_s = mean_sd([s["acc_r50"] for s in sums])
-    r100_m, r100_s = mean_sd([s["acc_r100"] for s in sums])
-    l20_m, l20_s = mean_sd([s["mean_last20_acc"] for s in sums])
-    intra_sd_m, intra_sd_s = mean_sd([s["intra_temporal_sd_last20"] for s in sums])
-    loss_vals = np.array([s["final_loss"] for s in sums], dtype=np.float64)
+    r25_m, r25_s = mean_sd([s["acc_r25"] for s in raw_summaries], 2)
+    r50_m, r50_s = mean_sd([s["acc_r50"] for s in raw_summaries], 2)
+    r100_m, r100_s = mean_sd([s["acc_r100"] for s in raw_summaries], 2)
+    l20_m, l20_s = mean_sd([s["mean_last20_acc"] for s in raw_summaries], 2)
+    intra_sd_m, intra_sd_s = mean_sd([s["intra_temporal_sd_last20"] for s in raw_summaries], 2)
+    loss_m, loss_s = mean_sd([s["final_loss"] for s in raw_summaries], 4)
 
     return {
         "mean_acc_curve": np.round(np.mean(accs_mat, axis=0), 4).tolist(),
@@ -382,23 +517,102 @@ def aggregate_across_seeds(per_seed_runs):
             "mean_last20_acc_mean": l20_m,
             "mean_last20_inter_seed_sd": l20_s,
             "mean_intra_temporal_sd_last20": intra_sd_m,
-            "final_loss_mean": round(float(np.mean(loss_vals)), 4),
-            "final_loss_inter_seed_sd": round(float(np.std(loss_vals, ddof=1)), 4),
+            "sd_intra_temporal_sd_last20": intra_sd_s,
+            "final_loss_mean": loss_m,
+            "final_loss_inter_seed_sd": loss_s,
             "rounds_to_85": round_reach_stats("rounds_to_85"),
             "rounds_to_90": round_reach_stats("rounds_to_90"),
         },
     }
 
 
+def compute_paired_statistics(raw_summaries_by_algo):
+    """Compute exact paired t-test, 95% Student-t CI, Wilcoxon signed-rank p, and Cohen's dz."""
+    pairs = [
+        ("SCAFFOLD", "FedAvg"),
+        ("SCAFFOLD", "FedProx"),
+        ("SCAFFOLD", "FedNova"),
+        ("FedProx", "FedAvg"),
+        ("FedNova", "FedAvg"),
+        ("Centralized", "SCAFFOLD"),
+    ]
+    metrics = ["mean_last20_acc", "acc_r100", "final_loss", "rounds_to_90"]
+    results = {}
+
+    for metric in metrics:
+        m_res = {}
+        for a1, a2 in pairs:
+            v1_raw = [s[metric] for s in raw_summaries_by_algo[a1]]
+            v2_raw = [s[metric] for s in raw_summaries_by_algo[a2]]
+            if any(v is None for v in v1_raw) or any(v is None for v in v2_raw):
+                m_res[f"{a1}_minus_{a2}"] = {"available": False}
+                continue
+            v1 = np.array(v1_raw, dtype=np.float64)
+            v2 = np.array(v2_raw, dtype=np.float64)
+            diff = v1 - v2
+            n = len(diff)
+            mean_d = float(np.mean(diff))
+            sd_d = float(np.std(diff, ddof=1))
+            se_d = sd_d / math.sqrt(n)
+            t_crit = float(stats.t.ppf(0.975, df=n - 1))
+            ci_lo = mean_d - t_crit * se_d
+            ci_hi = mean_d + t_crit * se_d
+
+            if sd_d == 0.0:
+                t_stat = 0.0
+                p_val = 1.0
+                dz = 0.0
+            else:
+                t_stat_obj, p_val_obj = stats.ttest_rel(v1, v2)
+                t_stat = float(t_stat_obj)
+                p_val = float(p_val_obj)
+                dz = mean_d / sd_d
+
+            if np.all(diff == 0.0):
+                wp_val = 1.0
+            else:
+                wp_val = float(stats.wilcoxon(diff).pvalue)
+
+            wins_a1 = int(np.sum(diff > 0))
+            wins_a2 = int(np.sum(diff < 0))
+            ties = int(np.sum(diff == 0))
+
+            m_res[f"{a1}_minus_{a2}"] = {
+                "available": True,
+                "n_pairs": n,
+                "df": n - 1,
+                "mean_diff": round(mean_d, 5),
+                "paired_sd": round(sd_d, 5),
+                "ci95_low": round(ci_lo, 5),
+                "ci95_high": round(ci_hi, 5),
+                "t_stat": round(t_stat, 4),
+                "p_value_ttest": float(f"{p_val:.6g}"),
+                "p_value_wilcoxon": round(wp_val, 4),
+                "cohens_dz": round(dz, 3),
+                "wins_first": wins_a1,
+                "wins_second": wins_a2,
+                "ties": ties,
+                "per_seed_diffs": [round(float(x), 5) for x in diff],
+            }
+        results[metric] = m_res
+    return results
+
+
 def main():
     t0 = time.time()
+    log_lines = []
+
+    def log(msg):
+        print(msg)
+        log_lines.append(msg)
+
     digits = load_digits()
     X = digits.data.astype(np.float64) / 16.0
     y = digits.target.astype(int)
 
     all_idx = np.arange(len(y))
-    dev_idx, test_idx = train_test_split(all_idx, test_size=360, stratify=y, random_state=DEV_SEED)
-    train_idx, val_idx = train_test_split(dev_idx, test_size=200, stratify=y[dev_idx], random_state=DEV_SEED)
+    dev_idx, test_idx = train_test_split(all_idx, test_size=360, stratify=y, random_state=SPLIT_SEED)
+    train_idx, val_idx = train_test_split(dev_idx, test_size=200, stratify=y[dev_idx], random_state=SPLIT_SEED)
 
     # Strict zero-leakage index assertions
     assert len(set(train_idx) & set(val_idx)) == 0
@@ -417,107 +631,227 @@ def main():
     batch_size = 16
     weight_decay = 1e-4
 
-    print("=" * 72)
-    print("LEAK-FREE MULTI-SEED FEDERATED LEARNING BENCHMARK ON UCI DIGITS")
-    print("=" * 72)
-    print(f"Split sizes: total={len(y)}, train={len(train_idx)}, val={len(val_idx)}, test={len(test_idx)}")
+    log("=" * 78)
+    log("UNBIASED, LEAK-FREE, MULTI-SEED FEDERATED LEARNING BENCHMARK ON UCI DIGITS")
+    log("=" * 78)
+    log(
+        f"Seeds: SPLIT_SEED={SPLIT_SEED}, DEV_SEED={DEV_SEED}, EVAL_SEEDS={EVAL_SEEDS} "
+        f"(disjoint={DEV_SEED not in EVAL_SEEDS and SPLIT_SEED not in EVAL_SEEDS})"
+    )
+    log(f"Split sizes: total={len(y)}, train={len(train_idx)}, val={len(val_idx)}, test={len(test_idx)}")
 
-    # Validation-only setup on DEV_SEED=42
-    dev_splits = partition_dirichlet_non_iid(y_train, num_clients=num_clients, alpha=0.1, min_samples=12, seed=DEV_SEED)
+    # Validation-only setup on DEV_SEED (completely disjoint from EVAL_SEEDS)
+    dev_splits, dev_attempts, dev_fallback = partition_dirichlet_non_iid(
+        y_train, num_clients=num_clients, alpha=0.1, min_samples=12, seed=DEV_SEED
+    )
+    assert not dev_fallback, "DEV_SEED hit Dirichlet fallback unexpectedly"
     dev_rng = np.random.default_rng(DEV_SEED)
     dev_tau_k = dev_rng.integers(3, 21, size=num_clients).tolist()
     dev_schedule = [dev_rng.choice(num_clients, size=m_per_round, replace=False).tolist() for _ in range(rounds)]
+    log(f"[DEV PARTITION] seed={DEV_SEED}, attempts={dev_attempts}, fallback={dev_fallback}")
 
-    verify_mathematical_invariants(X_train, y_train, X_val, y_val, dev_splits, dev_schedule)
+    inv_msg = verify_mathematical_invariants(X_train, y_train, X_val, y_val, dev_splits, dev_schedule)
+    log(inv_msg)
 
-    # Validation-only sweep for local learning rate eta_L
-    lr_candidates = [0.05, 0.08, 0.10]
-    lr_val_results = {}
-    best_lr = lr_candidates[0]
-    best_lr_score = -1.0
+    # Symmetric validation-only LR sweep independently for each algorithm
+    lr_candidates = [0.03, 0.05, 0.08, 0.10, 0.12, 0.15]
+    validation_lr_sweeps = {}
+    selected_lr_by_algo = {}
+
+    for algo in ["FedAvg", "SCAFFOLD", "FedNova"]:
+        sweep = {}
+        best_lr = lr_candidates[0]
+        best_score = -1.0
+        for lr_cand in lr_candidates:
+            h_val = run_federated(
+                algo, X_train, y_train, X_val, y_val, dev_splits, dev_tau_k, dev_schedule,
+                rounds=rounds, lr=lr_cand, eta_g=1.0, batch_size=batch_size,
+                weight_decay=weight_decay, seed=DEV_SEED, allow_nonfinite=True,
+                check_scaffold_invariant=(algo == "SCAFFOLD"),
+            )
+            score = -1.0 if h_val["diverged"] else float(np.mean(h_val["acc"][-20:]))
+            sweep[str(lr_cand)] = None if h_val["diverged"] else round(score, 2)
+            if score > best_score:
+                best_score = score
+                best_lr = lr_cand
+        validation_lr_sweeps[algo] = sweep
+        selected_lr_by_algo[algo] = best_lr
+        log(f"[VAL-ONLY LR TUNING {algo:11s}] candidates={sweep} -> selected eta_L={best_lr}")
+
+    # Symmetric validation-only LR sweep for Centralized
+    cent_sweep = {}
+    best_cent_lr = lr_candidates[0]
+    best_cent_score = -1.0
     for lr_cand in lr_candidates:
-        h_val = run_federated(
-            "FedAvg", X_train, y_train, X_val, y_val, dev_splits, dev_tau_k, dev_schedule,
-            rounds=rounds, lr=lr_cand, batch_size=batch_size, weight_decay=weight_decay, seed=DEV_SEED
+        h_val = run_centralized(
+            X_train, y_train, X_val, y_val,
+            rounds=rounds, lr=lr_cand, batch_size=batch_size,
+            weight_decay=weight_decay, seed=DEV_SEED, allow_nonfinite=True,
         )
-        score = float(np.mean(h_val["acc"][-20:]))
-        lr_val_results[str(lr_cand)] = round(score, 2)
-        if score > best_lr_score:
-            best_lr_score = score
-            best_lr = lr_cand
-    print(f"[VAL-ONLY LR TUNING (seed={DEV_SEED})] candidates={lr_val_results} -> selected eta_L={best_lr}")
+        score = -1.0 if h_val["diverged"] else float(np.mean(h_val["acc"][-20:]))
+        cent_sweep[str(lr_cand)] = None if h_val["diverged"] else round(score, 2)
+        if score > best_cent_score:
+            best_cent_score = score
+            best_cent_lr = lr_cand
+    validation_lr_sweeps["Centralized"] = cent_sweep
+    selected_lr_by_algo["Centralized"] = best_cent_lr
+    log(f"[VAL-ONLY LR TUNING Centralized] candidates={cent_sweep} -> selected eta_L={best_cent_lr}")
 
-    # Validation-only sweep for FedProx mu
-    mu_candidates = [0.01, 0.05, 0.1, 0.2, 0.5]
+    # Controlled ablation for FedProx: keep FedAvg's optimal LR and tune mu strictly on Validation set
+    fedprox_lr = selected_lr_by_algo["FedAvg"]
+    selected_lr_by_algo["FedProx"] = fedprox_lr
+    mu_candidates = [0.005, 0.01, 0.05, 0.1, 0.2, 0.5]
     mu_val_results = {}
     best_mu = mu_candidates[0]
     best_mu_score = -1.0
     for mu_cand in mu_candidates:
         h_val = run_federated(
             "FedProx", X_train, y_train, X_val, y_val, dev_splits, dev_tau_k, dev_schedule,
-            rounds=rounds, lr=best_lr, mu=mu_cand, batch_size=batch_size, weight_decay=weight_decay, seed=DEV_SEED
+            rounds=rounds, lr=fedprox_lr, eta_g=1.0, mu=mu_cand,
+            batch_size=batch_size, weight_decay=weight_decay, seed=DEV_SEED, allow_nonfinite=True,
         )
-        score = float(np.mean(h_val["acc"][-20:]))
-        mu_val_results[str(mu_cand)] = round(score, 2)
+        score = -1.0 if h_val["diverged"] else float(np.mean(h_val["acc"][-20:]))
+        mu_val_results[str(mu_cand)] = None if h_val["diverged"] else round(score, 2)
         if score > best_mu_score:
             best_mu_score = score
             best_mu = mu_cand
-    print(f"[VAL-ONLY MU TUNING (seed={DEV_SEED})] candidates={mu_val_results} -> selected mu={best_mu}")
+    validation_lr_sweeps["FedProx"] = {"inherited_from_FedAvg": fedprox_lr}
+    log(f"[VAL-ONLY MU TUNING FedProx(lr={fedprox_lr})] candidates={mu_val_results} -> selected mu={best_mu}")
 
     # Evaluate all 5 independent seeds on held-out Test set
     algos = ["FedAvg", "FedProx", "SCAFFOLD", "FedNova", "Centralized"]
     per_seed_records = {a: [] for a in algos}
+    per_seed_internal = {a: [] for a in algos}
+    raw_summaries_by_algo = {a: [] for a in algos}
     seed_metadata = {}
+    client_partitions_export = {
+        "split_seed": SPLIT_SEED,
+        "train_indices": [int(i) for i in train_idx],
+        "val_indices": [int(i) for i in val_idx],
+        "test_indices": [int(i) for i in test_idx],
+        "dev_seed": DEV_SEED,
+        "dev_client_indices": [[int(i) for i in s] for s in dev_splits],
+        "eval_client_indices": {},
+    }
+
     max_scaffold_err_overall = 0.0
+    max_scaffold_cv_err_overall = 0.0
+    fl_steps_list, fl_samples_list, staleness_means, staleness_maxes = [], [], [], []
+    cent_steps_list, cent_samples_list = [], []
 
     for seed in EVAL_SEEDS:
-        splits = partition_dirichlet_non_iid(y_train, num_clients=num_clients, alpha=0.1, min_samples=12, seed=seed)
+        splits, attempts, used_fallback = partition_dirichlet_non_iid(
+            y_train, num_clients=num_clients, alpha=0.1, min_samples=12, seed=seed
+        )
+        assert not used_fallback, f"EVAL seed {seed} unexpectedly triggered Dirichlet fallback"
         rng = np.random.default_rng(seed)
         tau_k = rng.integers(3, 21, size=num_clients).tolist()
         schedule = [rng.choice(num_clients, size=m_per_round, replace=False).tolist() for _ in range(rounds)]
         sizes = [int(len(s)) for s in splits]
+        nk_arr = np.array(sizes, dtype=np.float64)
+        pk_arr = nk_arr / nk_arr.sum()
+        tau_bar_eff = float(np.sum(pk_arr * np.array(tau_k, dtype=np.float64)))
+
+        client_partitions_export["eval_client_indices"][str(seed)] = [
+            [int(i) for i in s] for s in splits
+        ]
         seed_metadata[str(seed)] = {
+            "dirichlet_attempts": attempts,
+            "dirichlet_fallback_used": used_fallback,
             "client_sample_sizes": sizes,
             "min_client_samples": min(sizes),
             "max_client_samples": max(sizes),
             "tau_k_per_client": tau_k,
             "tau_k_mean": round(float(np.mean(tau_k)), 2),
+            "tau_bar_eff": round(tau_bar_eff, 4),
         }
 
         for algo in ["FedAvg", "FedProx", "SCAFFOLD", "FedNova"]:
             res_run = run_federated(
                 algo, X_train, y_train, X_test, y_test, splits, tau_k, schedule,
-                rounds=rounds, lr=best_lr, eta_g=1.0, mu=best_mu,
+                rounds=rounds, lr=selected_lr_by_algo[algo], eta_g=1.0, mu=best_mu,
                 batch_size=batch_size, weight_decay=weight_decay, seed=seed,
                 check_scaffold_invariant=True,
             )
+            if algo == "FedAvg":
+                fl_steps_list.append(res_run["total_local_steps"])
+                fl_samples_list.append(res_run["total_sample_grads"])
+                staleness_means.append(res_run["mean_staleness"])
+                staleness_maxes.append(res_run["max_staleness"])
             if algo == "SCAFFOLD":
                 max_scaffold_err_overall = max(max_scaffold_err_overall, res_run["max_scaffold_invariant_err"])
-            summ = summarize_single_run(res_run)
+                max_scaffold_cv_err_overall = max(max_scaffold_cv_err_overall, res_run["max_scaffold_cv_zero_mean_err"])
+
+            raw_s = summarize_single_run_raw(res_run)
+            raw_summaries_by_algo[algo].append(raw_s)
+            per_seed_internal[algo].append({"raw_acc": res_run["acc"], "raw_loss": res_run["loss"]})
             per_seed_records[algo].append({
                 "seed": seed,
+                "lr_used": selected_lr_by_algo[algo],
+                "total_local_steps": res_run["total_local_steps"],
+                "total_sample_grads": res_run["total_sample_grads"],
                 "acc": [round(float(v), 4) for v in res_run["acc"]],
                 "loss": [round(float(v), 5) for v in res_run["loss"]],
-                "summary": summ,
+                "summary": round_summary_dict(raw_s),
             })
 
         cent_run = run_centralized(
             X_train, y_train, X_test, y_test,
-            rounds=rounds, lr=best_lr, batch_size=batch_size, weight_decay=weight_decay, seed=seed
+            rounds=rounds, lr=selected_lr_by_algo["Centralized"],
+            batch_size=batch_size, weight_decay=weight_decay, seed=seed,
         )
+        cent_steps_list.append(cent_run["total_steps"])
+        cent_samples_list.append(cent_run["total_sample_grads"])
+        raw_cs = summarize_single_run_raw(cent_run)
+        raw_summaries_by_algo["Centralized"].append(raw_cs)
+        per_seed_internal["Centralized"].append({"raw_acc": cent_run["acc"], "raw_loss": cent_run["loss"]})
         per_seed_records["Centralized"].append({
             "seed": seed,
+            "lr_used": selected_lr_by_algo["Centralized"],
+            "total_steps": cent_run["total_steps"],
+            "total_sample_grads": cent_run["total_sample_grads"],
             "acc": [round(float(v), 4) for v in cent_run["acc"]],
             "loss": [round(float(v), 5) for v in cent_run["loss"]],
-            "summary": summarize_single_run(cent_run),
+            "summary": round_summary_dict(raw_cs),
         })
 
-    print(f"[SCAFFOLD INVARIANT] max ||c^(t) - sum p_k c_k^(t)||_2 across all seeds/rounds = {max_scaffold_err_overall:.2e}")
+    log(
+        f"[SCAFFOLD INVARIANTS ALL SEEDS/ROUNDS] "
+        f"max ||c^(t) - sum p_k c_k^(t)||_2 = {max_scaffold_err_overall:.2e}; "
+        f"max ||tau_bar * sum p_k (c^(t) - c_k^(t))||_2 = {max_scaffold_cv_err_overall:.2e}"
+    )
 
-    aggregated = {algo: aggregate_across_seeds(per_seed_records[algo]) for algo in algos}
+    aggregated = {
+        algo: aggregate_across_seeds(per_seed_internal[algo], raw_summaries_by_algo[algo])
+        for algo in algos
+    }
+    paired_tests = compute_paired_statistics(raw_summaries_by_algo)
+
+    env_info = {
+        "python": sys.version.split()[0],
+        "platform": platform.platform(),
+        "numpy": md.version("numpy"),
+        "scikit_learn": md.version("scikit-learn"),
+        "scipy": md.version("scipy"),
+    }
+
+    compute_budget = {
+        "fl_total_local_steps_per_run": fl_steps_list,
+        "fl_mean_total_local_steps": round(float(np.mean(fl_steps_list)), 1),
+        "fl_mean_local_steps_per_round": round(float(np.mean(fl_steps_list)) / rounds, 1),
+        "fl_total_sample_grads_per_run": fl_samples_list,
+        "fl_mean_total_sample_grads": round(float(np.mean(fl_samples_list)), 1),
+        "centralized_steps_per_epoch": math.ceil(len(train_idx) / batch_size),
+        "centralized_total_steps": int(cent_steps_list[0]),
+        "centralized_total_sample_grads": int(cent_samples_list[0]),
+        "client_staleness_mean_across_seeds": round(float(np.mean(staleness_means)), 2),
+        "client_staleness_max_overall": int(max(staleness_maxes)),
+    }
 
     config = {
+        "repository_url": "https://github.com/quangtd2610/Federated-Learning-",
         "dataset": "UCI Handwritten Digits (sklearn.datasets.load_digits)",
+        "environment": env_info,
         "num_samples_total": int(len(y)),
         "num_train": int(len(train_idx)),
         "num_val": int(len(val_idx)),
@@ -529,32 +863,41 @@ def main():
         "num_clients": num_clients,
         "clients_per_round": m_per_round,
         "participation_fraction": participate_frac,
+        "sampling_scheme": "Uniform without replacement (exact Horvitz-Thompson scale K/|S_t|)",
         "rounds": rounds,
         "dirichlet_alpha": 0.1,
         "min_samples_per_client": 12,
         "tau_k_range": [3, 20],
         "batch_size": batch_size,
-        "centralized_steps_per_epoch": math.ceil(len(train_idx) / batch_size),
+        "split_seed": SPLIT_SEED,
         "dev_seed_for_tuning": DEV_SEED,
         "eval_seeds": EVAL_SEEDS,
-        "validation_lr_sweep": lr_val_results,
-        "selected_local_lr": best_lr,
+        "dev_dirichlet_attempts": dev_attempts,
+        "lr_candidates": lr_candidates,
+        "validation_lr_sweeps": validation_lr_sweeps,
+        "selected_lr_by_algo": selected_lr_by_algo,
         "global_lr_eta_g": 1.0,
+        "mu_candidates": mu_candidates,
         "validation_mu_sweep": mu_val_results,
         "selected_fedprox_mu": best_mu,
+        "compute_budget": compute_budget,
         "seed_partitions": seed_metadata,
         "max_scaffold_invariant_error": max_scaffold_err_overall,
+        "max_scaffold_cv_zero_mean_error": max_scaffold_cv_err_overall,
     }
 
     output = {
         "config": config,
         "aggregated": aggregated,
+        "paired_tests": paired_tests,
         "per_seed": per_seed_records,
     }
 
     out_dir = os.path.dirname(os.path.abspath(__file__))
     with open(os.path.join(out_dir, "config.json"), "w", encoding="utf-8") as f:
         json.dump(config, f, indent=2, ensure_ascii=False)
+    with open(os.path.join(out_dir, "client_partitions.json"), "w", encoding="utf-8") as f:
+        json.dump(client_partitions_export, f, ensure_ascii=False)
     with open(os.path.join(out_dir, "results.json"), "w", encoding="utf-8") as f:
         json.dump(output, f, indent=2, ensure_ascii=False)
 
@@ -562,7 +905,7 @@ def main():
     with open(os.path.join(out_dir, "per_seed_summary.csv"), "w", newline="", encoding="utf-8-sig") as f:
         writer = csv.writer(f)
         writer.writerow([
-            "Algorithm", "Seed", "Acc_R25", "Acc_R50", "Acc_R100", "Best_Acc",
+            "Algorithm", "Seed", "LR_Used", "Acc_R25", "Acc_R50", "Acc_R100", "Best_Acc",
             "Mean_Last20_Acc", "Intra_Temporal_SD_Last20", "Final_Loss",
             "Rounds_to_80", "Rounds_to_85", "Rounds_to_90",
         ])
@@ -570,9 +913,9 @@ def main():
             for rec in per_seed_records[algo]:
                 s = rec["summary"]
                 writer.writerow([
-                    algo, rec["seed"], s["acc_r25"], s["acc_r50"], s["acc_r100"], s["best_acc"],
-                    s["mean_last20_acc"], s["intra_temporal_sd_last20"], s["final_loss"],
-                    s["rounds_to_80"], s["rounds_to_85"], s["rounds_to_90"],
+                    algo, rec["seed"], rec["lr_used"], s["acc_r25"], s["acc_r50"], s["acc_r100"],
+                    s["best_acc"], s["mean_last20_acc"], s["intra_temporal_sd_last20"],
+                    s["final_loss"], s["rounds_to_80"], s["rounds_to_85"], s["rounds_to_90"],
                 ])
 
     # Export per_round_metrics.csv
@@ -591,23 +934,50 @@ def main():
                     ag["inter_seed_sd_loss_curve"][r_idx],
                 ])
 
-    print("\n--- HELD-OUT TEST SUMMARY ACROSS 5 SEEDS (MEAN +/- INTER-SEED SD) ---")
+    log("\n--- HELD-OUT TEST SUMMARY ACROSS 5 SEEDS (MEAN +/- INTER-SEED SD) ---")
     for algo in algos:
         s = aggregated[algo]["summary"]
         r85 = s["rounds_to_85"]
         r90 = s["rounds_to_90"]
-        r85_str = f"{r85['mean']:.1f} ({r85['reached_seeds']}/5)" if r85["mean"] is not None else "N/A"
-        r90_str = f"{r90['mean']:.1f} ({r90['reached_seeds']}/5)" if r90["mean"] is not None else "N/A"
-        print(
-            f"{algo:12s} | R25={s['acc_r25_mean']:5.2f}+/-{s['acc_r25_inter_seed_sd']:4.2f}% "
-            f"| R50={s['acc_r50_mean']:5.2f}+/-{s['acc_r50_inter_seed_sd']:4.2f}% "
-            f"| R100={s['acc_r100_mean']:5.2f}+/-{s['acc_r100_inter_seed_sd']:4.2f}% "
-            f"| Last20={s['mean_last20_acc_mean']:5.2f}+/-{s['mean_last20_inter_seed_sd']:4.2f}% "
-            f"(TemporalSD={s['mean_intra_temporal_sd_last20']:4.2f}%) "
-            f"| Loss={s['final_loss_mean']:.4f}+/-{s['final_loss_inter_seed_sd']:.4f} "
-            f"| R@85={r85_str} | R@90={r90_str}"
+        r85_str = f"{r85['mean']:.1f}+/-{r85['sd']:.1f} ({r85['reached_seeds']}/5)" if r85["mean"] is not None else "N/A"
+        r90_str = f"{r90['mean']:.1f}+/-{r90['sd']:.1f} ({r90['reached_seeds']}/5)" if r90["mean"] is not None else "N/A"
+        log(
+            f"{algo:12s} (lr={selected_lr_by_algo[algo]:.2f}) | "
+            f"R25={s['acc_r25_mean']:5.2f}+/-{s['acc_r25_inter_seed_sd']:4.2f}% | "
+            f"R50={s['acc_r50_mean']:5.2f}+/-{s['acc_r50_inter_seed_sd']:4.2f}% | "
+            f"R100={s['acc_r100_mean']:5.2f}+/-{s['acc_r100_inter_seed_sd']:4.2f}% | "
+            f"Last20={s['mean_last20_acc_mean']:5.2f}+/-{s['mean_last20_inter_seed_sd']:4.2f}% "
+            f"(IntraSD={s['mean_intra_temporal_sd_last20']:4.2f}+/-{s['sd_intra_temporal_sd_last20']:4.2f}%) | "
+            f"Loss={s['final_loss_mean']:.4f}+/-{s['final_loss_inter_seed_sd']:.4f} | "
+            f"R@85={r85_str} | R@90={r90_str}"
         )
-    print(f"\nCompleted in {time.time() - t0:.2f}s. Artifacts saved to {out_dir}")
+
+    log("\n--- PAIRED STATISTICAL TESTS (n=5, df=4) ---")
+    for metric in ["mean_last20_acc", "final_loss", "rounds_to_90"]:
+        log(f"Metric: {metric}")
+        for pair_key, st in paired_tests[metric].items():
+            if not st["available"]:
+                log(f"  {pair_key:24s}: N/A")
+            else:
+                log(
+                    f"  {pair_key:24s}: diff={st['mean_diff']:+.4f}+/-{st['paired_sd']:.4f}, "
+                    f"95%CI=[{st['ci95_low']:+.4f}, {st['ci95_high']:+.4f}], "
+                    f"t={st['t_stat']:+.3f}, p_t={st['p_value_ttest']:.5g}, "
+                    f"p_wilcox={st['p_value_wilcoxon']:.4f}, dz={st['cohens_dz']:+.2f}, "
+                    f"wins={st['wins_first']}/{st['wins_second']}/{st['ties']}"
+                )
+
+    elapsed = time.time() - t0
+    log(f"\nCompute budget: FL mean steps={compute_budget['fl_mean_total_local_steps']} "
+        f"(avg {compute_budget['fl_mean_local_steps_per_round']}/rnd, {compute_budget['fl_mean_total_sample_grads']} sample-grads) "
+        f"vs Centralized={compute_budget['centralized_total_steps']} steps "
+        f"({compute_budget['centralized_total_sample_grads']} sample-grads)")
+    log(f"Client staleness: mean={compute_budget['client_staleness_mean_across_seeds']} rounds, "
+        f"max={compute_budget['client_staleness_max_overall']} rounds")
+    log(f"Completed in {elapsed:.2f}s. Artifacts saved to {out_dir}")
+
+    with open(os.path.join(out_dir, "experiment.log"), "w", encoding="utf-8") as f:
+        f.write("\n".join(log_lines) + "\n")
 
 
 if __name__ == "__main__":

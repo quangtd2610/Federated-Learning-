@@ -1,0 +1,691 @@
+\documentclass[12pt,a4paper]{article}
+
+% ==========================================
+% GÓI VÀ THIẾT LẬP CƠ BẢN
+% ==========================================
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+\usepackage[left=2.5cm,right=2.0cm,top=2.5cm,bottom=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{colortbl}
+\usepackage{hyperref}
+\usepackage{setspace}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{needspace}
+
+% Màu sắc chủ đạo học thuật UET-VNU
+\definecolor{primaryblue}{RGB}{27, 54, 93}
+\definecolor{secondaryblue}{RGB}{15, 82, 186}
+\definecolor{tealaccent}{RGB}{13, 148, 136}
+\definecolor{darkgray}{RGB}{30, 41, 59}
+\definecolor{lightgraybg}{RGB}{248, 250, 252}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=primaryblue,
+    citecolor=secondaryblue,
+    urlcolor=secondaryblue,
+    pdftitle={Học liên kết (Federated Learning): Nền tảng toán học, thách thức kỹ thuật và các ứng dụng hiện đại},
+    pdfauthor={Trần Đức Quang - 24021610}
+}
+
+\setstretch{1.28}
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{darkgray}\textit{Báo cáo tiểu luận: Học liên kết (Federated Learning)}}
+\fancyhead[R]{\small\color{darkgray}\textit{Trần Đức Quang -- 24021610}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% Định dạng tiêu đề các mục (chống mồ côi tiêu đề)
+\titleformat{\section}{\needspace{5\baselineskip}\color{primaryblue}\normalfont\Large\bfseries}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\needspace{4\baselineskip}\color{secondaryblue}\normalfont\large\bfseries}{\thesubsection}{0.7em}{}
+\titleformat{\subsubsection}{\needspace{3\baselineskip}\normalfont\normalsize\bfseries\itshape}{\thesubsubsection}{0.6em}{}
+
+\begin{document}
+
+% ----------------------------------------------------
+% TRANG BÌA CHUẨN FORM UET - ĐHQGHN
+% ----------------------------------------------------
+\begin{titlepage}
+    \thispagestyle{empty}
+    \centering
+    \vspace*{0.4cm}
+    {\bfseries\large ĐẠI HỌC QUỐC GIA HÀ NỘI\par}
+    {\bfseries\Large TRƯỜNG ĐẠI HỌC CÔNG NGHỆ\par}
+    {\bfseries\large KHOA CÔNG NGHỆ THÔNG TIN\par}
+    \vspace{0.25cm}
+    {\large ***\par}
+
+    \vspace{2.6cm}
+    {\bfseries\LARGE BÁO CÁO TIỂU LUẬN\par}
+    \vspace{0.9cm}
+
+    \begin{center}
+        {\color{primaryblue}\bfseries\Large ĐỀ TÀI: HỌC LIÊN KẾT (FEDERATED LEARNING): NỀN TẢNG TOÁN HỌC, THÁCH THỨC KỸ THUẬT VÀ CÁC ỨNG DỤNG HIỆN ĐẠI\par}
+        \vspace{0.45cm}
+        {\color{secondaryblue}\bfseries\normalsize\textit{Federated Learning: Mathematical Foundations, Technical Challenges, and Modern Applications}\par}
+    \end{center}
+
+    \vspace{3.4cm}
+
+    \begin{flushleft}
+        \hspace*{2.0cm}
+        \begin{tabular}{ll}
+            \textbf{Giảng viên hướng dẫn:} & GS. TS. Nguyễn Thanh Thủy \\
+            \textbf{Môn học:} & Các vấn đề hiện đại trong KHMT \\
+            \textbf{Sinh viên thực hiện:} & Trần Đức Quang \\
+            \textbf{Mã sinh viên:} & 24021610 \\
+        \end{tabular}
+    \end{flushleft}
+
+    \vfill
+    {\large Hà Nội, Năm 2026\par}
+    \vspace*{0.5cm}
+\end{titlepage}
+
+% ----------------------------------------------------
+% TÓM TẮT (ABSTRACT) VÀ TỪ KHÓA
+% ----------------------------------------------------
+\newpage
+\pagenumbering{roman}
+\setcounter{page}{1}
+
+\section*{Tóm tắt}
+\addcontentsline{toc}{section}{Tóm tắt}
+Học liên kết (\textit{Federated Learning -- FL}) là mô hình học máy phân tán bảo vệ quyền riêng tư, cho phép nhiều thiết bị biên hoặc nhiều tổ chức độc lập cùng hợp tác huấn luyện một mô hình toàn cục mà không cần di chuyển dữ liệu thô ra khỏi nơi thu thập. Bài tiểu luận này trình bày một khảo sát hệ thống và phân tích chuyên sâu về: (1) bối cảnh bài toán dữ liệu phân tán và các rào cản pháp lý hiện hành từ GDPR, HIPAA tới Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15 tại Việt Nam; (2) nền tảng toán học của bài toán tối ưu liên kết và phân loại kiến trúc theo không gian dữ liệu lẫn quy mô triển khai; (3) cơ chế điều phối, công thức cập nhật đầy đủ, độ phức tạp truyền thông và tốc độ hội tụ lý thuyết của bốn thuật toán nền tảng gồm \textit{FedAvg}, \textit{FedProx}, \textit{SCAFFOLD} và \textit{FedNova}, kèm thực nghiệm mô phỏng đối chứng trên tập dữ liệu \textit{UCI Digits} phân chia Non-IID Dirichlet ($\alpha = 0{,}1$) và bất đồng nhất hệ thống ($\tau_k \in [3, 20]$); (4) phân tích đánh đổi bảo mật -- hiệu năng của Độ riêng tư vi sai ($(\varepsilon, \delta)$-DP), Tổng hợp an toàn (\textit{SecAgg}), Mã hóa đồng cấu (\textit{HE}) và phòng vệ kháng Byzantine; (5) các ứng dụng thực tế tiêu biểu trong y tế (MELLODDY, EXAM), tài chính (chấm điểm tín dụng liên ngành, Dự án Aikya 2026), thiết bị di động (Google Gboard), xe tự hành (FVN/FADNet) và bối cảnh chuyển đổi số tại Việt Nam; cùng đánh giá các khung nền tảng phần mềm và năm mũi nhọn nghiên cứu giai đoạn 2022--2026.
+
+\textbf{Từ khóa:} Học liên kết (\textit{Federated Learning}); Dữ liệu không đồng nhất (\textit{Non-IID}); Trôi mô hình cục bộ (\textit{Client Drift}); Độ riêng tư vi sai (\textit{Differential Privacy}); Tổng hợp an toàn (\textit{Secure Aggregation}); Kháng Byzantine; Học liên kết cho LLM.
+
+\vspace{0.6cm}
+\section*{Abstract}
+\addcontentsline{toc}{section}{Abstract}
+\textit{Federated Learning (FL) is a privacy-preserving distributed machine learning paradigm that enables multiple edge devices or independent organizations to collaboratively train a shared global model without centralizing raw data. This essay provides a rigorous synthesis and technical analysis covering: (1) the distributed data problem and regulatory constraints spanning GDPR, HIPAA, and Vietnam's Personal Data Protection Law No.~91/2025/QH15; (2) mathematical formulations of federated optimization and architectural taxonomies (HFL, VFL, FTL; cross-device vs.\ cross-silo); (3) exact update equations, theoretical convergence rates, and communication complexity of FedAvg, FedProx, SCAFFOLD, and FedNova, supported by a reproducible Non-IID Dirichlet ($\alpha = 0.1$) and heterogeneous local-step ($\tau_k \in [3, 20]$) benchmark on UCI Digits; (4) security--utility--overhead trade-offs across $(\varepsilon, \delta)$-Differential Privacy, Secure Aggregation, Homomorphic Encryption, and Byzantine-robust aggregation; (5) landmark real-world applications in healthcare (MELLODDY, EXAM), finance (Project Aikya 2026), mobile edge (Google Gboard), autonomous driving (FVN/FADNet), and Vietnam's digital transformation context; and (6) modern software frameworks alongside 2022--2026 research frontiers including Federated LLMs and Unlearning.}
+
+\textbf{Keywords:} \textit{Federated Learning; Non-IID Data; Client Drift; Differential Privacy; Secure Aggregation; Byzantine Robustness; Federated LLMs.}
+
+% ----------------------------------------------------
+% MỤC LỤC, DANH MỤC HÌNH VÀ BẢNG
+% ----------------------------------------------------
+\newpage
+\tableofcontents
+\newpage
+\listoffigures
+\addcontentsline{toc}{section}{Danh mục hình vẽ}
+\vspace{0.6cm}
+\listoftables
+\addcontentsline{toc}{section}{Danh mục bảng biểu}
+
+\newpage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+% ----------------------------------------------------
+% MỤC 1
+% ----------------------------------------------------
+\section{Xác định và nêu rõ bài toán}
+
+\subsection{Bối cảnh ra đời và bài toán dữ liệu phân tán}
+Sự phát triển vượt bậc của trí tuệ nhân tạo và học sâu phụ thuộc mật thiết vào quy mô và tính đa dạng của dữ liệu huấn luyện. Tuy nhiên, thực tế vận hành cho thấy phần lớn dữ liệu có giá trị cao không tập trung tại một kho lưu trữ duy nhất mà phân tán trên hàng tỷ thiết bị cá nhân, cảm biến tại biên mạng và các hệ thống máy chủ độc lập của nhiều cơ quan, doanh nghiệp [1, 8].
+
+Trước đây, mô hình học máy tập trung truyền thống (\textit{Centralized Machine Learning}) giải quyết bài toán bằng cách thu thập toàn bộ dữ liệu thô từ các nguồn về một cụm máy chủ đám mây để huấn luyện. Phương thức này hiện nay bộc lộ nhiều điểm nghẽn nghiêm trọng khi khối lượng dữ liệu tại biên bùng nổ theo cấp số nhân và các yêu cầu bảo vệ quyền riêng tư trở thành chuẩn mực pháp lý bắt buộc trên toàn cầu [8].
+
+\subsection{Ba thách thức cốt lõi của học máy tập trung truyền thống}
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Nghẽn hạ tầng truyền thông và chi phí lưu trữ:} Khối lượng dữ liệu sinh ra liên tục tại các thiết bị biên (như ảnh y tế độ phân giải cao, nhật ký gõ phím hoặc dữ liệu LiDAR từ xe tự hành) quá lớn khiến việc truyền tải toàn bộ dữ liệu thô qua mạng viễn thông tiêu tốn băng thông khổng lồ, gia tăng độ trễ và tiêu hao năng lượng thiết bị [7, 28].
+    \item \textbf{Rủi ro rò rỉ an ninh và quyền riêng tư:} Việc tập trung toàn bộ dữ liệu nhạy cảm vào một máy chủ trung tâm tạo ra điểm yếu chí mạng (\textit{single point of failure / honeypot}), biến kho dữ liệu trung tâm thành mục tiêu tấn công mạng hấp dẫn và tiềm ẩn nguy cơ lộ bí mật đời tư hoặc bí mật vận hành nội bộ [6, 8].
+    \item \textbf{Rào cản pháp lý và các ``ốc đảo dữ liệu'' (\textit{Data Silos}):} Các quy định pháp luật quốc tế và trong nước ngày càng siết chặt việc thu thập, lưu trữ và chuyển giao dữ liệu cá nhân:
+    \begin{itemize}[leftmargin=*]
+        \item Tại Châu Âu, \textbf{Quy định chung về bảo vệ dữ liệu (GDPR -- Regulation (EU) 2016/679)} quy định nghiêm ngặt nguyên tắc tối thiểu hóa dữ liệu (\textit{data minimization}), giới hạn mục đích sử dụng và quyền được lãng quên của chủ thể dữ liệu [13].
+        \item Tại Hoa Kỳ, \textbf{Đạo luật HIPAA (Public Law 104-191)} thiết lập chuẩn mực bắt buộc về bảo vệ thông tin sức khỏe định danh điện tử (ePHI) [14].
+        \item Tại Việt Nam, khung pháp lý đã có bước chuyển mang tính bước ngoặt từ \textbf{Nghị định số 13/2023/NĐ-CP} lên \textbf{Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15} (được Quốc hội thông qua ngày 26/06/2025, có hiệu lực thi hành từ ngày 01/01/2026) [15]. Luật mới bổ sung khái niệm ``khử nhận dạng dữ liệu cá nhân'', trao quyền yêu cầu xóa dữ liệu cho công dân và áp dụng chế tài nghiêm khắc đối với hành vi chuyển dữ liệu xuyên biên giới trái phép (phạt tối đa lên tới 5\% tổng doanh thu năm trước liền kề) hoặc mua bán dữ liệu cá nhân [15].
+    \end{itemize}
+    Những rào cản này khiến dữ liệu bị cô lập giữa các cơ quan, đơn vị, hình thành các ``ốc đảo dữ liệu'' cản trở việc xây dựng mô hình trí tuệ nhân tạo quy mô lớn [2].
+\end{enumerate}
+
+\textbf{Bài toán đặt ra:} \textit{Làm thế nào để các tổ chức và thiết bị có thể cùng nhau hợp tác huấn luyện một mô hình học máy có độ chính xác cao, khai thác tri thức từ toàn bộ nguồn dữ liệu phân tán mà tuyệt đối không cần chia sẻ dữ liệu thô ra bên ngoài?}
+
+\subsection{Đối tượng thụ hưởng từ công nghệ học liên kết}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Ngành y tế và các cơ sở khám chữa bệnh:} Hợp tác huấn luyện mô hình chẩn đoán hình ảnh, tiên lượng bệnh hiểm nghèo và phát triển dược phẩm mới mà không làm lộ hồ sơ bệnh án cá nhân [10, 26].
+    \item \textbf{Ngành tài chính, ngân hàng và bảo hiểm:} Phát hiện các giao dịch gian lận thanh toán, rửa tiền xuyên tổ chức và chấm điểm tín dụng đa chiều mà vẫn bảo mật danh sách khách hàng nội bộ [2, 11].
+    \item \textbf{Người dùng thiết bị di động cá nhân và IoT:} Thụ hưởng các tính năng dự báo thông minh (như bàn phím dự đoán từ, nhận diện giọng nói) ngay trên thiết bị cá nhân mà không phải tải tin nhắn hay lịch sử hành vi lên máy chủ [7, 27].
+    \item \textbf{Cơ quan quản lý nhà nước và hạ tầng đô thị thông minh:} Thúc đẩy liên thông tri thức phục vụ điều hành giao thông, y tế công cộng đồng thời tuân thủ trọn vẹn Luật Bảo vệ dữ liệu cá nhân [15, 16, 28].
+\end{itemize}
+
+% ----------------------------------------------------
+% MỤC 2
+% ----------------------------------------------------
+\section{Nguyên lý và mô hình hóa toán học của Federated Learning}
+
+\subsection{Định nghĩa và bản chất phân định của học liên kết}
+Học liên kết (\textit{Federated Learning -- FL}) là mô hình học máy phân tán cho phép nhiều nút tham gia (\textit{clients}) gồm các thiết bị biên hoặc cụm máy chủ của nhiều tổ chức cùng phối hợp giải quyết bài toán học máy dưới sự điều phối của máy chủ trung tâm (\textit{aggregation server}) hoặc theo kiến trúc ngang hàng [1, 8]. Đặc trưng nền tảng phân định học liên kết với học phân tán trong trung tâm dữ liệu (\textit{datacenter distributed ML}) là: (i) dữ liệu thô được lưu giữ nguyên vẹn và chỉ xử lý tại chỗ ở nơi thu thập; (ii) các nút trao đổi thông số mô hình (trọng số hoặc độ dốc) thay vì dữ liệu gốc; và (iii) dữ liệu giữa các nút mang tính không đồng nhất thống kê (\textit{Non-IID}) cùng sự tham gia không ổn định của thiết bị [1, 8].
+
+\subsection{Vòng lặp huấn luyện chuẩn năm bước}
+Quy trình huấn luyện học liên kết đồng bộ quy mô lớn vận hành theo vòng lặp chuẩn năm bước tại mỗi vòng truyền thông (\textit{communication round}) $t$ [7], minh họa trực quan tại Hình~\ref{fig:fl_loop}:
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig1_fl_loop.png}
+    \caption{Sơ đồ vòng lặp huấn luyện chuẩn năm bước của mô hình Học liên kết (Federated Learning), nhấn mạnh ranh giới bảo vệ dữ liệu thô tại nút cục bộ [1, 7].}
+    \label{fig:fl_loop}
+\end{figure}
+
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Khởi tạo toàn cục (\textit{Initialization}):} Ở vòng $t=0$, máy chủ trung tâm khởi tạo vector tham số ban đầu $w_0 \in \mathbb{R}^d$ của mô hình toàn cục và cấu hình siêu tham số huấn luyện.
+    \item \textbf{Lựa chọn nút tham gia (\textit{Client Selection}):} Trong hệ thống quy mô lớn, máy chủ lựa chọn ngẫu nhiên một tập con $S_t \subseteq \{1, \dots, K\}$ gồm các nút đạt tiêu chí sẵn sàng (đang cắm sạc, kết nối Wi-Fi, trạng thái nhàn rỗi) để tham gia vào vòng lặp $t$ [7].
+    \item \textbf{Phát sóng mô hình (\textit{Broadcast}):} Máy chủ gửi trạng thái tham số toàn cục hiện thời $w_t$ tới toàn bộ các nút thuộc tập $S_t$.
+    \item \textbf{Huấn luyện cục bộ (\textit{Local Computation}):} Mỗi nút $k \in S_t$ sử dụng riêng tập dữ liệu tại chỗ $\mathcal{D}_k$ để thực hiện $\tau_k$ bước cập nhật tối ưu cục bộ (thường bằng Hạ độ dốc ngẫu nhiên -- \textit{Stochastic Gradient Descent, SGD}) nhằm thu được trọng số cục bộ mới $w_k^{t+1}$.
+    \item \textbf{Tổng hợp toàn cục (\textit{Global Aggregation}):} Các nút gửi thông số cập nhật (hoặc độ lệch $\Delta w_k^t = w_k^{t+1} - w_t$) về máy chủ. Máy chủ kết hợp các bản cập nhật (có thể qua lớp bảo vệ Tổng hợp an toàn hoặc Độ riêng tư vi sai) để sinh ra mô hình toàn cục $w_{t+1}$, rồi chuyển sang vòng $t+1$.
+\end{enumerate}
+
+\subsection{Mô hình hóa bài toán tối ưu hóa liên kết}
+Giả sử hệ thống gồm $K$ nút tham gia. Mỗi nút thứ $k \in \{1, \dots, K\}$ sở hữu độc quyền một tập dữ liệu cục bộ có nhãn $\mathcal{D}_k = \{(x_i, y_i)\}_{i=1}^{n_k}$, trong đó $x_i \in \mathcal{X}$ là vector đặc trưng đầu vào, $y_i \in \mathcal{Y}$ là nhãn tương ứng (trong học có giám sát) và $n_k = |\mathcal{D}_k|$ là số lượng mẫu dữ liệu tại nút $k$. Tổng số mẫu trên toàn hệ thống là $N = \sum_{k=1}^K n_k$. Đối với một mô hình tham số hóa bởi vector trọng số $w \in \mathbb{R}^d$ (với $d$ là số chiều tham số) và hàm mất mát trên từng mẫu $\ell(w; x_i, y_i)$, hàm mất mát thực nghiệm cục bộ tại nút $k$ được định nghĩa là [1, 8]:
+\begin{equation}
+F_k(w) = \frac{1}{n_k} \sum_{(x_i, y_i) \in \mathcal{D}_k} \ell(w; x_i, y_i)
+\label{eq:local_loss}
+\end{equation}
+Mục tiêu tối ưu hóa toàn cục của Học liên kết là tìm vector trọng số $w^*$ cực tiểu hóa hàm mục tiêu tổng hợp trên toàn hệ thống [1, 3]:
+\begin{equation}
+\min_{w \in \mathbb{R}^d} \; F(w) = \sum_{k=1}^{K} p_k F_k(w), \qquad \text{với } p_k = \frac{n_k}{N}
+\label{eq:global_obj}
+\end{equation}
+trong đó $p_k \ge 0$ là trọng số đóng góp của nút $k$ thỏa mãn $\sum_{k=1}^K p_k = 1$ (thường tỷ lệ thuận với kích thước dữ liệu cục bộ $n_k$). Khác với tối ưu hóa phân tán thông thường nơi dữ liệu tại các nút có phân phối đồng nhất (IID), trong Học liên kết giá trị kỳ vọng $\mathbb{E}_{(x,y)\sim \mathcal{P}_k}[\ell(w; x, y)]$ biến thiên mạnh theo từng nút $k$ do phân phối xác suất $\mathcal{P}_k(x,y) \neq \mathcal{P}_j(x,y)$ với $k \neq j$.
+
+% ----------------------------------------------------
+% MỤC 3
+% ----------------------------------------------------
+\section{Phân loại Federated Learning toàn diện}
+Dựa trên cấu trúc giao nhau giữa không gian đối tượng mẫu (\textit{Sample ID space}, ký hiệu $\mathcal{I}$) và không gian thuộc tính đặc trưng (\textit{Feature space}, ký hiệu $\mathcal{X}$), Yang và cộng sự phân loại Học liên kết thành ba nhóm kiến trúc chính [2], minh họa tại Hình~\ref{fig:fl_taxonomy}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/fig2_fl_taxonomy.png}
+    \caption{Phân loại kiến trúc Học liên kết theo không gian đối tượng mẫu và không gian thuộc tính đặc trưng: HFL, VFL và FTL [2].}
+    \label{fig:fl_taxonomy}
+\end{figure}
+
+\subsection{Học liên kết theo chiều ngang (\textit{Horizontal Federated Learning -- HFL})}
+Kiến trúc này áp dụng khi các bên tham gia chia sẻ cùng không gian thuộc tính đặc trưng nhưng khác biệt về tập đối tượng mẫu ($\mathcal{X}_A = \mathcal{X}_B,\; \mathcal{I}_A \neq \mathcal{I}_B$) [2]. Ví dụ điển hình là hai bệnh viện ở hai địa phương khác nhau cùng thu thập bộ chỉ số xét nghiệm và ảnh X-quang theo một chuẩn chung, nhưng phục vụ hai tập bệnh nhân tách biệt. Các nút sử dụng cùng một kiến trúc mô hình, huấn luyện cục bộ và gửi bản cập nhật trọng số về máy chủ để tổng hợp thành một mô hình toàn cục duy nhất [1, 2].
+
+\subsection{Học liên kết theo chiều dọc (\textit{Vertical Federated Learning -- VFL})}
+Kiến trúc này áp dụng khi các bên chia sẻ một tập đối tượng mẫu chung nhưng nắm giữ các tập thuộc tính đặc trưng bổ sung lẫn nhau ($\mathcal{I}_A \approx \mathcal{I}_B,\; \mathcal{X}_A \neq \mathcal{X}_B$) [2]. Ví dụ, một ngân hàng nắm giữ lịch sử tín dụng và một sàn thương mại điện tử nắm giữ hành vi tiêu dùng của cùng một nhóm khách hàng tại đô thị. Quy trình VFL gồm hai giai đoạn bắt buộc [2, 8]:
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Đối sánh tập hợp riêng tư (\textit{Private Set Intersection -- PSI}):} Sử dụng giao thức mật mã để xác định tập đối tượng trùng khớp $\mathcal{I}_A \cap \mathcal{I}_B$ mà không để lộ danh sách khách hàng không giao nhau cho bên còn lại.
+    \item \textbf{Huấn luyện phân tách nhiều nhánh:} Mỗi bên xử lý phần đặc trưng của mình bằng các tầng mạng con (\textit{bottom models}) rồi trao đổi các biểu diễn trung gian (\textit{embeddings}) và độ dốc đã được bảo vệ bằng mã hóa đồng cấu cộng tính hoặc độ riêng tư vi sai để cập nhật tầng tổng hợp (\textit{top model}).
+\end{enumerate}
+
+\subsection{Học chuyển giao liên kết (\textit{Federated Transfer Learning -- FTL})}
+Kiến trúc này áp dụng khi các bên khác biệt đồng thời ở cả không gian mẫu lẫn không gian thuộc tính, tức phần giao nhau ở cả hai chiều đều rất nhỏ ($\mathcal{I}_A \neq \mathcal{I}_B,\; \mathcal{X}_A \neq \mathcal{X}_B$) [2]. Ví dụ, một bệnh viện chuyên khoa ở nước ngoài và một tổ chức y tế trong nước có cấu trúc hồ sơ lẫn tập bệnh nhân khác biệt. FTL sử dụng các kỹ thuật học chuyển giao (\textit{Transfer Learning}) để học phép ánh xạ đưa đặc trưng từ hai miền dữ liệu vào một không gian biểu diễn ẩn chung, từ đó tận dụng tri thức từ miền giàu dữ liệu nhằm cải thiện độ chính xác dự báo cho miền ít nhãn mà không trao đổi dữ liệu thô [2].
+
+\subsection{Phân biệt theo quy mô triển khai vật lý}
+Song song với cấu trúc dữ liệu, hệ thống Học liên kết trong thực tế được chia làm hai mô hình triển khai vật lý với đặc thù kỹ thuật đối lập nhau: Học liên kết trên thiết bị biên (\textit{Cross-device FL}) và Học liên kết giữa các tổ chức (\textit{Cross-silo FL}) [8], tổng hợp tại Bảng~\ref{tab:cross_device_silo}.
+
+\begin{table}[H]
+\centering
+\caption{So sánh giữa Học liên kết trên thiết bị biên (\textit{Cross-device FL}) và Học liên kết giữa các tổ chức (\textit{Cross-silo FL}) [8]}
+\label{tab:cross_device_silo}
+\vspace{0.15cm}
+\small
+\begin{tabularx}{\textwidth}{|p{3.4cm}|X|X|}
+\hline
+\rowcolor{primaryblue}
+\textcolor{white}{\textbf{Tiêu chí so sánh}} & \textcolor{white}{\textbf{Trên thiết bị biên (\textit{Cross-device})}} & \textcolor{white}{\textbf{Giữa các tổ chức (\textit{Cross-silo})}} \\
+\hline
+Quy mô nút tham gia & Rất lớn: hàng trăm nghìn đến hàng triệu điện thoại, cảm biến IoT, xe tự hành. & Hạn chế: thường từ 2 đến vài chục bệnh viện, ngân hàng hoặc doanh nghiệp. \\
+\hline
+Độ ổn định và sẵn sàng & Rất thấp; nút có thể tắt nguồn, hết pin hoặc ngắt mạng bất kỳ lúc nào (tỷ lệ rớt nút cao). & Rất cao; triển khai trên các cụm máy chủ trung tâm dữ liệu ổn định $24/7$. \\
+\hline
+Đặc điểm dữ liệu cục bộ & Dung lượng tại mỗi nút nhỏ, phân bố lệch chuẩn rất mạnh (Non-IID cực đoan). & Dung lượng mỗi bên lớn, được chuẩn hóa cấu trúc và quản lý chất lượng bài bản. \\
+\hline
+Nút thắt kỹ thuật chính & Băng thông đường lên (\textit{uplink}) hạn chế, năng lượng pin và độ trễ do máy rớt mạng. & Chi phí tính toán mật mã bảo mật (HE/MPC), tuân thủ pháp lý và thỏa thuận chia sẻ lợi ích. \\
+\hline
+Chiến lược chọn nút & Lấy mẫu ngẫu nhiên một tỷ lệ nhỏ tập nút khả dụng trong mỗi vòng ($|S_t| \ll K$). & Phần lớn hoặc toàn bộ các tổ chức đều tham gia vào từng vòng lặp ($S_t \approx \{1..K\}$). \\
+\hline
+\end{tabularx}
+\end{table}
+
+% ----------------------------------------------------
+% MỤC 4
+% ----------------------------------------------------
+\section{Các thuật toán tối ưu hóa, tổng hợp và thực nghiệm đối chứng}
+
+Hiệu năng, độ ổn định và chi phí truyền thông của mô hình toàn cục phụ thuộc trực tiếp vào thuật toán tối ưu cục bộ và tổng hợp tại máy chủ. Dưới đây trình bày đầy đủ cơ sở toán học của bốn thuật toán nền tảng, so sánh định lượng độ phức tạp và kết quả thực nghiệm mô phỏng đối chứng.
+
+\subsection{Thuật toán Trung bình liên kết (\textit{Federated Averaging -- FedAvg})}
+Được đề xuất bởi McMahan và cộng sự [1], \textit{FedAvg} cho phép mỗi nút thực hiện nhiều bước hạ độ dốc cục bộ ($\tau$ bước) trước khi gửi trọng số về máy chủ, giúp giảm mạnh số vòng truyền thông so với SGD phân tán truyền thống (\textit{FedSGD}). Tại vòng truyền thông $t$, máy chủ chọn tập con các nút tham gia $S_t \subseteq \{1, \dots, K\}$ với tổng số mẫu dữ liệu của các nút được chọn là $n_{S_t} = \sum_{k \in S_t} n_k$. Mỗi nút $k \in S_t$ khởi tạo $w_k^{(t, 0)} = w_t$ và chạy nhiều bước SGD cục bộ thu được $w_k^{t+1}$. Máy chủ cập nhật trọng số toàn cục bằng trung bình có trọng số [1]:
+\begin{equation}
+w_{t+1} = \sum_{k \in S_t} \frac{n_k}{n_{S_t}} w_k^{t+1}, \qquad n_{S_t} = \sum_{k \in S_t} n_k
+\label{eq:fedavg}
+\end{equation}
+\textbf{Hạn chế:} Khi dữ liệu giữa các nút bị lệch phân bố nghiêm trọng (Non-IID) và số bước cục bộ $\tau$ lớn, nghiệm tối ưu cục bộ tại mỗi nút khác xa nghiệm toàn cục $w^*$, dẫn tới hiện tượng \textit{trôi mô hình cục bộ} (\textit{Client Drift}), làm dao động đường đi và chậm tốc độ hội tụ [3, 4].
+
+\subsection{Thuật toán Tối ưu hóa tiệm cận (\textit{Federated Proximal -- FedProx})}
+Để giải quyết đồng thời tính không đồng nhất thống kê (Non-IID) và không đồng nhất hệ thống (mỗi nút có thể hoàn thành số bước tính toán khác nhau trước khi hết thời gian chờ), Li và cộng sự đề xuất \textit{FedProx} [3]. Tại mỗi vòng $t$, thay vì cực tiểu hóa trực tiếp $F_k(w)$, nút $k$ giải bài toán tối ưu cục bộ có bổ sung số hạng điều chuẩn tiệm cận (\textit{proximal term}):
+\begin{equation}
+\min_{w \in \mathbb{R}^d} \; h_k(w; w_t) = F_k(w) + \frac{\mu}{2} \| w - w_t \|^2
+\label{eq:fedprox}
+\end{equation}
+trong đó $w_t$ là vector trọng số toàn cục nhận được ở đầu vòng $t$, và $\mu \ge 0$ là siêu tham số kiểm soát cường độ ràng buộc. Gradient hiệu chỉnh cục bộ trở thành $\nabla F_k(w) + \mu(w - w_t)$. Số hạng $\frac{\mu}{2}\|w - w_t\|^2$ đóng vai trò như lực đàn hồi giới hạn độ lệch cục bộ quanh $w_t$, vừa kiềm chế trôi mô hình vừa cho phép các thiết bị yếu gửi về nghiệm xấp xỉ ($\gamma_k$-inexact solution) với số bước ít hơn thay vì bị loại bỏ khỏi vòng lặp [3].
+
+\subsection{Thuật toán Kiểm soát sai số ngẫu nhiên (\textit{SCAFFOLD})}
+Karimireddy và cộng sự chứng minh rằng dù có điều chuẩn tiệm cận, \textit{FedAvg} và \textit{FedProx} vẫn chịu ảnh hưởng của sai lệch hướng gradient trên dữ liệu Non-IID cực đoan [4]. \textit{SCAFFOLD} (\textit{Stochastic Controlled Averaging for Federated Learning}) áp dụng kỹ thuật giảm phương sai bằng cách duy trì cặp biến kiểm soát (\textit{control variates}): $c^{(t)} \in \mathbb{R}^d$ tại máy chủ (ước lượng hướng gradient toàn cục) và $c_k^{(t)} \in \mathbb{R}^d$ tại từng nút $k$ (ước lượng hướng gradient cục bộ).
+
+Tại vòng $t$, mỗi nút $k \in S_t$ khởi tạo $y_{k,0}^{(t)} = w_t$ và thực hiện $\tau_k$ bước cập nhật cục bộ ($r = 0, \dots, \tau_k - 1$) với tốc độ học cục bộ $\eta_L$ [4]:
+\begin{equation}
+y_{k, r+1}^{(t)} = y_{k, r}^{(t)} - \eta_L \left( g_k\left(y_{k, r}^{(t)}\right) - c_k^{(t)} + c^{(t)} \right)
+\label{eq:scaffold_local}
+\end{equation}
+trong đó $g_k(\cdot)$ là gradient ngẫu nhiên tính trên một mini-batch từ $\mathcal{D}_k$, còn hiệu số $(c^{(t)} - c_k^{(t)})$ trực tiếp triệt tiêu độ lệch giữa hướng cập nhật cục bộ và hướng tối ưu toàn cục. Sau $\tau_k$ bước, biến kiểm soát cục bộ được cập nhật theo quy tắc (Option II) không tốn thêm lượt tính gradient [4]:
+\begin{equation}
+c_k^{(t+1)} = c_k^{(t)} - c^{(t)} + \frac{1}{\tau_k \eta_L} \left( w_t - y_{k, \tau_k}^{(t)} \right)
+\label{eq:scaffold_ctrl}
+\end{equation}
+Máy chủ thu nhận các độ lệch $(y_{k, \tau_k}^{(t)} - w_t, \; c_k^{(t+1)} - c_k^{(t)})$ và cập nhật mô hình toàn cục cùng biến kiểm soát toàn cục với tốc độ học toàn cục $\eta_G$ [4]:
+\begin{equation}
+w_{t+1} = w_t + \frac{\eta_G}{|S_t|} \sum_{k \in S_t} \left( y_{k, \tau_k}^{(t)} - w_t \right), \qquad c^{(t+1)} = c^{(t)} + \frac{1}{K} \sum_{k \in S_t} \left( c_k^{(t+1)} - c_k^{(t)} \right)
+\label{eq:scaffold_global}
+\end{equation}
+
+\subsection{Thuật toán Trung bình chuẩn hóa (\textit{FedNova})}
+Wang và cộng sự chỉ ra bài toán \textit{bất nhất hàm mục tiêu} (\textit{Objective Inconsistency}): khi nút $k$ thực hiện số bước cục bộ $\tau_k$ khác nhau do năng lực phần cứng không đồng đều, phép cộng trung bình thông thường của \textit{FedAvg} vô tình kéo nghiệm hội tụ về một hàm mục tiêu sai lệch $\tilde{F}(w) \neq F(w)$, thiên vị các máy chạy nhiều bước hơn [5]. Để khắc phục, \textit{FedNova} (\textit{Federated Normalized Averaging}) chuẩn hóa vector thay đổi trọng số của mỗi nút theo số bước thực tế $\tau_k$ [5]:
+\begin{equation}
+d_k^{(t)} = \frac{w_t - w_k^{(t, \tau_k)}}{\eta_L \tau_k}, \qquad \tau_{\mathrm{eff}} = \sum_{k \in S_t} \frac{n_k}{n_{S_t}} \tau_k
+\label{eq:fednova_norm}
+\end{equation}
+Máy chủ tính tổng hợp theo số bước hiệu dụng $\tau_{\mathrm{eff}}$ và tốc độ học toàn cục $\eta_G$:
+\begin{equation}
+w_{t+1} = w_t - \eta_G \tau_{\mathrm{eff}} \sum_{k \in S_t} \frac{n_k}{n_{S_t}} d_k^{(t)}
+\label{eq:fednova_global}
+\end{equation}
+Cơ chế chuẩn hóa này đảm bảo mọi nút đều có trọng số hướng gradient công bằng bất kể tốc độ phần cứng, giữ nguyên điểm dừng thực sự của $F(w)$ [5]. Hình~\ref{fig:client_drift} minh họa trực quan cơ chế khử trôi mô hình giữa \textit{FedAvg}, \textit{FedProx} và \textit{SCAFFOLD}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.90\textwidth]{figures/fig3_client_drift.png}
+    \caption{Minh họa hình học hiện tượng trôi mô hình cục bộ (\textit{Client Drift}) trên dữ liệu Non-IID và cơ chế hiệu chỉnh của FedAvg, FedProx và SCAFFOLD [3, 4].}
+    \label{fig:client_drift}
+\end{figure}
+
+\subsection{So sánh định lượng đặc tính và độ phức tạp thuật toán}
+Khắc phục cách đánh giá định tính trước đây, Bảng~\ref{tab:algorithm_comparison} tổng hợp chi tiết cơ chế toán học, chi phí truyền thông theo số chiều tham số $d$ mỗi vòng lặp, tốc độ hội tụ lý thuyết đối với hàm mất mát trơn không lồi ($L$-smooth non-convex) sau $T$ vòng truyền thông, cùng khả năng xử lý hai nguồn bất đồng nhất cốt lõi [1, 3, 4, 5].
+
+\begin{table}[H]
+\centering
+\caption{So sánh định lượng cơ chế, độ phức tạp truyền thông và tốc độ hội tụ của các thuật toán tối ưu hóa liên kết [1, 3, 4, 5]}
+\label{tab:algorithm_comparison}
+\vspace{0.15cm}
+\footnotesize
+\begin{tabularx}{\textwidth}{|p{2.35cm}|X|p{2.3cm}|p{2.45cm}|p{2.45cm}|p{2.4cm}|}
+\hline
+\rowcolor{primaryblue}
+\textcolor{white}{\textbf{Thuật toán}} & \textcolor{white}{\textbf{Cơ chế toán học cốt lõi}} & \textcolor{white}{\textbf{Truyền thông / nút / vòng}} & \textcolor{white}{\textbf{Tốc độ hội tụ lý thuyết (Non-convex)}} & \textcolor{white}{\textbf{Xử lý lệch phân bố (Non-IID)}} & \textcolor{white}{\textbf{Kháng máy trễ ($\tau_k$ khác nhau)}} \\
+\hline
+\textbf{FedAvg} [1] & Trung bình trọng số sau $\tau$ bước SGD cục bộ (Eq.~\ref{eq:fedavg}). & $\mathcal{O}(2d)$ (tải xuống $w_t$, tải lên $w_k^{t+1}$). & $\mathcal{O}\left(\frac{1}{\sqrt{m\tau T}}\right) + \mathcal{O}(\zeta^2)$ (bị chặn bởi sai số trôi $\zeta$). & Kém khi $\zeta$ lớn; dễ trôi mô hình. & Kém; chờ máy trễ hoặc loại bỏ nút chậm. \\
+\hline
+\textbf{FedProx} [3] & Thêm số hạng tiệm cận $\frac{\mu}{2}\|w-w_t\|^2$ (Eq.~\ref{eq:fedprox}). & $\mathcal{O}(2d)$ (không thêm biến truyền thông). & $\mathcal{O}\left(\frac{1}{\sqrt{T}} + \frac{1}{T}\right)$ (hội tụ dưới điều kiện bất đồng nhất $B$-dissimilarity). & Trung bình--Tốt; kiềm chế lệch cục bộ nhờ $\mu$. & Rất tốt; chấp nhận nghiệm $\gamma_k$-xấp xỉ với $\tau_k$ ít. \\
+\hline
+\textbf{SCAFFOLD} [4] & Hiệu chỉnh gradient bằng cặp biến kiểm soát $(c_k, c)$ (Eq.~\ref{eq:scaffold_local}--\ref{eq:scaffold_global}). & $\mathcal{O}(4d)$ (gấp đôi: truyền thêm $c, c_k^+-c_k$). & $\mathcal{O}\left(\frac{1}{\sqrt{m\tau T}} + \frac{1}{T}\right)$ (độc lập với mức lệch Non-IID $\zeta$). & Xuất sắc; chứng minh triệt tiêu hoàn toàn \textit{Client Drift}. & Trung bình; cần chuẩn hóa theo $\tau_k \eta_L$ ở Eq.~\ref{eq:scaffold_ctrl}. \\
+\hline
+\textbf{FedNova} [5] & Chuẩn hóa hướng cập nhật theo $\tau_k$ và $\tau_{\mathrm{eff}}$ (Eq.~\ref{eq:fednova_norm}--\ref{eq:fednova_global}). & $\mathcal{O}(2d + 1)$ (thêm vô hướng $\tau_k$). & $\mathcal{O}\left(\frac{1}{\sqrt{m\bar{\tau}T}}\right)$ (hội tụ đúng điểm dừng của $F(w)$). & Tốt; giữ đúng mục tiêu khi ghép dữ liệu lệch. & Xuất sắc; triệt tiêu thiên lệch $\tau_k$ không đều. \\
+\hline
+\end{tabularx}
+\end{table}
+
+\subsection{Thực nghiệm mô phỏng đối chứng trên dữ liệu Non-IID và hệ thống bất đồng nhất}
+Để kiểm chứng thực nghiệm các phân tích lý thuyết trên, tiểu luận thiết lập một thí nghiệm mô phỏng đối chứng tái lập được (cài đặt bằng Python/NumPy, cố định \texttt{seed=42}) so sánh trực tiếp \textit{FedAvg}, \textit{FedProx}, \textit{SCAFFOLD}, \textit{FedNova} cùng đường chuẩn \textit{Học tập trung (Centralized SGD)} làm cận trên tham chiếu.
+
+\textbf{Thiết lập thực nghiệm:}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Dữ liệu và mô hình:} Bộ dữ liệu \textit{UCI Handwritten Digits} ($1.797$ ảnh chữ số viết tay $8 \times 8$ gồm $64$ đặc trưng chuẩn hóa về $[0, 1]$, $10$ lớp), chia phân tầng $80\%$ huấn luyện ($1.437$ mẫu) và $20\%$ kiểm thử độc lập ($360$ mẫu). Mô hình phân loại là mạng nơ-ron đa tầng MLP ($64 \to 64\;\mathrm{ReLU} \to 10\;\mathrm{Softmax}$) với hàm mất mát Cross-Entropy và suy giảm trọng số $10^{-4}$.
+    \item \textbf{Mô phỏng Non-IID và bất đồng nhất hệ thống:} Chia tập huấn luyện cho $K = 20$ nút khách theo phân phối \textbf{Dirichlet($\alpha = 0{,}1$)} tạo độ lệch phân bố nhãn và kích thước mẫu rất mạnh ($n_k \in [18, 269]$ mẫu/nút). Đồng thời mô phỏng máy trễ/mạnh bằng cách gán cố định số bước cập nhật cục bộ khác nhau $\tau_k \in [3, 20]$ cho từng nút.
+    \item \textbf{Lịch huấn luyện:} Chạy $T = 100$ vòng truyền thông; mỗi vòng chọn tỷ lệ $C = 0{,}4$ ($m = 8$ nút/vòng theo cùng một chuỗi $S_t$ cho cả bốn thuật toán); tốc độ học cục bộ $\eta_L = 0{,}12$, mini-batch $= 16$. Đối với \textit{FedProx}, thử nghiệm quét $\mu \in \{0{,}02; 0{,}05; 0{,}1; 0{,}2; 0{,}5\}$ và chọn mức tối ưu $\mu = 0{,}02$.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/fig4_exp_benchmark.png}
+    \caption{Kết quả thực nghiệm mô phỏng đối chứng trên tập UCI Digits ($20$ nút, Non-IID Dirichlet $\alpha = 0{,}1$, $\tau_k \in [3, 20]$, $T = 100$ vòng): (a) Độ chính xác kiểm thử; (b) Hàm mất mát Cross-Entropy.}
+    \label{fig:exp_benchmark}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Kết quả thực nghiệm mô phỏng đối chứng trên UCI Digits (Non-IID Dirichlet $\alpha = 0{,}1$; $\tau_k \in [3, 20]$; $T = 100$ vòng)}
+\label{tab:exp_results}
+\vspace{0.15cm}
+\small
+\begin{tabularx}{\textwidth}{|l|c|c|c|c|c|c|c|}
+\hline
+\rowcolor{primaryblue}
+\textcolor{white}{\textbf{Phương pháp}} & \textcolor{white}{\textbf{Acc @ Vòng 25}} & \textcolor{white}{\textbf{Acc @ Vòng 50}} & \textcolor{white}{\textbf{Acc @ Vòng 100}} & \textcolor{white}{\textbf{TB 20 vòng cuối ($\pm$ SD)}} & \textcolor{white}{\textbf{Loss cuối}} & \textcolor{white}{\textbf{Vòng đạt 85\%}} & \textcolor{white}{\textbf{Vòng đạt 90\%}} \\
+\hline
+\textbf{FedAvg} & 87,22\% & 93,89\% & 95,00\% & 93,31\% $\pm$ 0,75\% & 0,1685 & 16 & 22 \\
+\hline
+\textbf{FedProx ($\mu=0{,}02$)} & 87,22\% & 93,61\% & 94,72\% & 93,28\% $\pm$ 0,71\% & 0,1696 & 16 & 22 \\
+\hline
+\textbf{SCAFFOLD} & \textbf{92,78\%} & \textbf{94,72\%} & \textbf{96,11\%} & \textbf{95,69\% $\pm$ 0,37\%} & \textbf{0,1203} & \textbf{11} & \textbf{15} \\
+\hline
+\textbf{FedNova} & 86,39\% & 93,06\% & 95,56\% & 93,86\% $\pm$ 0,67\% & 0,1645 & 19 & 20 \\
+\hline
+\rowcolor{lightgraybg}
+\textbf{Học tập trung (Ref.)} & 93,89\% & 93,89\% & 95,83\% & 95,64\% $\pm$ 0,49\% & 0,1290 & 7 & 12 \\
+\hline
+\end{tabularx}
+\end{table}
+
+\textbf{Phân tích kết quả thực nghiệm (Hình~\ref{fig:exp_benchmark} và Bảng~\ref{tab:exp_results}):}
+\begin{itemize}[leftmargin=*]
+    \item \textit{SCAFFOLD} thể hiện ưu thế vượt trội nhất dưới điều kiện lệch phân bố nhãn cực đoan ($\alpha = 0{,}1$): chỉ cần \textbf{15 vòng} để vượt mốc $90\%$ (nhanh hơn $31{,}8\%$ so với 22 vòng của \textit{FedAvg}), đạt trung bình 20 vòng cuối \textbf{95,69\% $\pm$ 0,37\%} (vượt nhẹ cận trên Học tập trung $95{,}64\%$) và giảm độ dao động chuẩn xuống chỉ còn bằng một nửa so với \textit{FedAvg} ($0{,}37\%$ so với $0{,}75\%$). Điều này khớp chặt chẽ với cơ chế khử trôi mô hình bằng biến kiểm soát $(c - c_k)$, đổi lại chi phí truyền thông mỗi vòng gấp đôi ($\mathcal{O}(4d)$).
+    \item \textit{FedNova} đạt độ chính xác trung bình 20 vòng cuối \textbf{93,86\% $\pm$ 0,67\%} và vòng 100 là \textbf{95,56\%}, cao hơn \textit{FedAvg} ($93{,}31\%$, vòng 100 là $95{,}00\%$) và đạt mốc $90\%$ sớm hơn (vòng 20 so với vòng 22), phản ánh hiệu quả triệt tiêu thiên lệch mục tiêu khi $\tau_k \in [3, 20]$ không đồng nhất mà hầu như không phát sinh thêm chi phí truyền thông.
+    \item Với mô hình MLP gọn và hệ số phạt nhỏ $\mu = 0{,}02$, \textit{FedProx} giữ được độ ổn định nhỉnh hơn nhẹ về độ lệch chuẩn ($0{,}71\%$ so với $0{,}75\%$ của \textit{FedAvg}), nhưng không khắc phục được độ lệch hướng gradient sâu như \textit{SCAFFOLD} khi $\alpha = 0{,}1$ -- xác nhận nhận xét lý thuyết rằng lực đàn hồi $\frac{\mu}{2}\|w-w_t\|^2$ chủ yếu ổn định bước đi cục bộ chứ không thay thế được kỹ thuật giảm phương sai.
+\end{itemize}
+
+% ----------------------------------------------------
+% MỤC 5
+% ----------------------------------------------------
+\section{Các thách thức kỹ thuật cốt lõi và giải pháp đối ứng}
+
+\subsection{Dữ liệu không độc lập và không đồng nhất (\textit{Non-IID Data})}
+Trong các hệ thống phân tán thực tế, dữ liệu tại mỗi nút phản ánh đặc thù hành vi hoặc thiết bị thu thập riêng, vi phạm giả định độc lập và cùng phân bố (\textit{Independent and Identically Distributed -- IID}) của học máy cổ điển [8]. Kairouz và cộng sự phân tách hiện tượng Non-IID thành các dạng chính [8]:
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Lệch phân bố nhãn (\textit{Label Distribution Skew}):} Tỷ lệ phân bố xác suất tiên nghiệm $\mathcal{P}_k(y)$ khác nhau rõ rệt giữa các nút (ví dụ: bệnh viện nhi khoa và bệnh viện lão khoa có phổ bệnh khác hẳn nhau).
+    \item \textbf{Lệch phân bố thuộc tính (\textit{Feature Distribution Skew}):} Cùng một nhãn $y$ nhưng phân bố có điều kiện $\mathcal{P}_k(x|y)$ khác nhau do nét chữ viết tay cá nhân, ánh sáng camera hay hãng máy chụp X-quang khác nhau.
+    \item \textbf{Lệch số lượng mẫu (\textit{Quantity Skew}):} Quy mô $n_k$ chênh lệch hàng trăm lần giữa các nút lớn và các nút nhỏ.
+\end{itemize}
+Các hướng đối ứng chính bao gồm: dùng thuật toán tối ưu khử trôi (\textit{FedProx}, \textit{SCAFFOLD}), chia sẻ một tập dữ liệu công khai nhỏ không nhạy cảm để hiệu chỉnh phân bố, phân cụm các nút tương đồng (\textit{Clustered FL}) và học liên kết cá nhân hóa (\textit{Personalized FL}) [8, 37].
+
+\subsection{Nghẽn cổ chai truyền thông và giải pháp nén mô hình}
+Các mô hình học sâu hiện đại chứa từ hàng chục triệu đến hàng tỷ tham số, khiến việc truyền lặp đi lặp lại qua mạng không dây tạo gánh nặng băng thông nghiêm trọng [7, 8]. Ba kỹ thuật nén mô hình chủ đạo gồm:
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Lượng tử hóa độ dốc (\textit{Gradient Quantization}):} Thuật toán \textit{QSGD} (Alistarh và cộng sự, NeurIPS 2017 [17]) chuyển đổi các giá trị độ dốc dấu phẩy động 32-bit sang biểu diễn lượng tử ngẫu nhiên số bit thấp hơn (ví dụ 2-bit hoặc 4-bit) mà vẫn bảo toàn tính không chệch (\textit{unbiasedness}) và đảm bảo hội tụ lý thuyết.
+    \item \textbf{Làm thưa ma trận cập nhật (\textit{Gradient Sparsification}):} Thuật toán \textit{Deep Gradient Compression -- DGC} (Lin và cộng sự, ICLR 2018 [18]) chỉ truyền đi các phần tử độ dốc có độ lớn vượt ngưỡng (khoảng $0{,}1\%$ số tham số) và tích lũy các giá trị nhỏ tại nút cho những vòng sau (\textit{momentum correction} và \textit{local gradient accumulation}). Thực nghiệm trên mạng ResNet/LSTM chứng minh DGC có thể \textbf{giảm băng thông truyền thông tới $270\times$--$600\times$ (tương đương hơn $99\%$ dung lượng dữ liệu độ dốc)} mà không làm suy giảm độ chính xác mô hình [18].
+    \item \textbf{Rút gọn cấu trúc mạng con (\textit{Federated Dropout / Sub-model Training}):} Cho phép thiết bị biên cấu hình yếu chỉ tải xuống, huấn luyện và gửi trả một mạng con thu gọn ngẫu nhiên thay vì toàn bộ mô hình lớn [8].
+\end{enumerate}
+
+\subsection{Không đồng nhất hệ thống và máy trễ (\textit{Systems Heterogeneity \& Stragglers})}
+Trong môi trường \textit{Cross-device}, năng lực CPU/GPU, RAM và băng thông mạng giữa các thiết bị chênh lệch rất lớn. Nếu máy chủ dùng cơ chế đồng bộ cứng (\textit{synchronous}), toàn hệ thống bị nghẽn bởi nút chậm nhất (\textit{straggler}) [7, 8]. Bên cạnh cơ chế dung nạp bước cục bộ bất đồng đều (\textit{FedProx}, \textit{FedNova}), giải pháp \textbf{Học liên kết bất đồng bộ (\textit{FedAsync})} do Xie và cộng sự đề xuất [19] cho phép máy chủ cập nhật $w_{t+1} = (1 - \alpha_t) w_t + \alpha_t w_{\mathrm{new}}$ ngay khi nhận được phản hồi từ bất kỳ nút nào, trong đó trọng số trộn $\alpha_t = \alpha \cdot s(t - \tau)$ suy giảm theo hàm độ cũ (\textit{staleness function}) $s(\cdot)$ nhằm ngăn các bản cập nhật quá lỗi thời kéo lệch mô hình hiện thời [19].
+
+\subsection{An ninh, nguy cơ rò rỉ, phân tích đánh đổi bảo mật và phòng vệ kháng Byzantine}
+Dù không gửi dữ liệu thô, các bản cập nhật trọng số và độ dốc vẫn ẩn chứa thông tin nhạy cảm và tạo bề mặt tấn công mới:
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Tái cấu trúc dữ liệu từ độ dốc (\textit{Deep Leakage from Gradients -- DLG}):} Zhu và cộng sự (NeurIPS 2019 [6]) chứng minh kẻ tấn công (hoặc máy chủ trung gian tò mò) có thể giải bài toán tối ưu khớp độ dốc giả lập với độ dốc bị đánh cắp để tái dựng chính xác từng điểm ảnh khuôn mặt hoặc chuỗi văn bản gốc của người dùng.
+    \item \textbf{Tấn công suy luận thành viên (\textit{Membership Inference Attack -- MIA}):} Shokri và cộng sự (IEEE S\&P 2017 [20]) chỉ ra kẻ tấn công có thể huấn luyện mô hình bóng (\textit{shadow models}) phân tích phân bố xác suất đầu ra hoặc độ dốc để suy đoán xem một mẫu dữ liệu cá nhân cụ thể (như hồ sơ bệnh án của một cá nhân) có nằm trong tập huấn luyện hay không.
+    \item \textbf{Đầu độc dữ liệu và mô hình (\textit{Data/Model Poisoning -- Byzantine Attacks}):} Các nút bị xâm nhập có thể lật nhãn (\textit{label flipping}), gửi vector độ dốc ngẫu nhiên/đối nghịch làm sụp đổ quá trình hội tụ toàn cục, hoặc cấy cửa hậu (\textit{backdoor}) khiến mô hình nhận diện sai có chủ đích khi xuất hiện dấu hiệu kích hoạt [8, 24].
+\end{itemize}
+
+\textbf{Cơ chế hoạt động của ba trụ cột bảo mật và phòng vệ kháng Byzantine:}
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Độ riêng tư vi sai (\textit{Differential Privacy -- DP}):} Dựa trên khung DP-SGD (Abadi và cộng sự, CCS 2016 [21]) và cơ chế \textit{NbAFL} cho FL (Wei và cộng sự, IEEE TIFS 2020 [22]), trước khi truyền đi hoặc trước khi tổng hợp, mỗi vector cập nhật/độ dốc $g_k$ được cắt ngưỡng chuẩn $L_2$ theo ngưỡng $C$ rồi cộng thêm nhiễu Gaussian có phương sai tỷ lệ với $C$:
+    \begin{equation}
+    \tilde{g}_k = \mathrm{clip}(g_k, C) + \mathcal{N}\left(0, \sigma^2 C^2 I_d\right), \qquad \mathrm{clip}(g, C) = \frac{g}{\max\left(1, \frac{\|g\|_2}{C}\right)}
+    \label{eq:dp_clip}
+    \end{equation}
+    Độ mạnh bảo mật được định lượng chặt chẽ qua ngân sách riêng tư $(\varepsilon, \delta)$: giá trị $\varepsilon$ càng nhỏ (nhiễu $\sigma$ càng lớn) thì khả năng phân biệt hai tập dữ liệu lân cận càng thấp, nhưng đồng thời làm giảm tốc độ hội tụ và độ chính xác mô hình (\textit{privacy--utility trade-off}) [21, 22].
+    \item \textbf{Tính toán đa bên an toàn và Tổng hợp an toàn (\textit{MPC / Secure Aggregation}):} Bonawitz và cộng sự (CCS 2017 [23]; SysML 2019 [7]) thiết kế giao thức tổng hợp an toàn sử dụng mặt nạ ngẫu nhiên theo từng cặp nút $(u, v)$ (triệt tiêu lẫn nhau khi cộng tổng $\sum_u p_{u,v} = 0$) kết hợp chia sẻ bí mật ngưỡng Shamir (\textit{Shamir's Secret Sharing}) để xử lý an toàn trường hợp tối đa $1/3$ số nút rớt mạng giữa chừng. Máy chủ chỉ thu được đúng tổng $\sum_{k\in S_t} w_k$ mà hoàn toàn không thể đọc được bản cập nhật đơn lẻ của bất kỳ nút nào [23].
+    \item \textbf{Mã hóa đồng cấu (\textit{Homomorphic Encryption -- HE}) và Vùng thực thi tin cậy (\textit{TEE}):} Cho phép máy chủ thực hiện trực tiếp phép cộng tuyến tính trên bản mã trọng số mà không cần giải mã (thường dùng trong VFL/FATE [32]), hoặc thực thi tổng hợp bên trong vùng phần cứng cô lập như Intel SGX (dùng trong OpenFL [33]).
+    \item \textbf{Tổng hợp kháng Byzantine (\textit{Byzantine-Robust Aggregation}):} Để chống các nút độc hại khi có tối đa $f$ nút Byzantine trong tổng số $m$ nút tham gia ($2f + 2 < m$), Blanchard và cộng sự (NeurIPS 2017 [24]) đề xuất quy tắc \textbf{Krum / Multi-Krum}: chọn bản cập nhật có tổng khoảng cách Euclid tới $m - f - 2$ láng giềng gần nhất là nhỏ nhất, loại bỏ các vector ngoại lai cực đoan. Tương tự, Yin và cộng sự (ICML 2018 [25]) chứng minh tính tối ưu thống kê của phép lấy trung vị theo từng tọa độ (\textbf{Coordinate-wise Median}) và trung bình cắt tỉa (\textbf{Trimmed Mean} -- loại bỏ $\beta$ phần trăm giá trị lớn nhất và nhỏ nhất ở mỗi chiều trước khi lấy trung bình).
+\end{enumerate}
+
+\textbf{Phân tích đánh đổi (\textit{Trade-off}) giữa các cơ chế phòng vệ:} Không có cơ chế đơn lẻ nào giải quyết trọn vẹn mọi nguy cơ mà không phải trả giá về độ chính xác hoặc chi phí hệ thống, như phân tích tổng hợp tại Bảng~\ref{tab:security_tradeoff}. Đặc biệt, tồn tại một \textit{xung đột kiến trúc quan trọng} giữa Tổng hợp an toàn (SecAgg) và phòng vệ kháng Byzantine: các thuật toán như Krum hay Trimmed Mean cần kiểm tra từng vector cập nhật riêng lẻ để phát hiện ngoại lai, trong khi SecAgg cố tình che giấu từng vector đơn lẻ trước máy chủ [8, 23, 24]. Do đó, các hệ thống hiện đại thường phải kết hợp xác thực dựa trên chứng minh không tri thức (\textit{zero-knowledge proofs}) hoặc bảo vệ đa lớp phù hợp kịch bản (\textit{Cross-silo} dùng HE/TEE + kiểm toán; \textit{Cross-device} dùng DP + SecAgg).
+
+\begin{table}[H]
+\centering
+\caption{Phân tích đánh đổi (\textit{Trade-off}) giữa mức độ bảo mật, chất lượng mô hình và chi phí hệ thống của các cơ chế phòng vệ}
+\label{tab:security_tradeoff}
+\vspace{0.15cm}
+\footnotesize
+\begin{tabularx}{\textwidth}{|p{2.7cm}|p{2.5cm}|p{2.25cm}|p{2.3cm}|X|}
+\hline
+\rowcolor{primaryblue}
+\textcolor{white}{\textbf{Cơ chế bảo mật}} & \textcolor{white}{\textbf{Nguy cơ chặn được}} & \textcolor{white}{\textbf{Ảnh hưởng độ chính xác (Utility)}} & \textcolor{white}{\textbf{Chi phí tính toán \& truyền thông}} & \textcolor{white}{\textbf{Hạn chế và đánh đổi cốt lõi}} \\
+\hline
+\textbf{$(\varepsilon,\delta)$-DP} [21, 22] & Tái cấu trúc DLG, Suy luận thành viên (MIA). & \textbf{Giảm trực tiếp} khi $\varepsilon$ nhỏ (nhiễu $\sigma$ lớn). & Rất thấp ($\mathcal{O}(d)$ tính chuẩn và cộng nhiễu). & Đánh đổi gắt giữa độ riêng tư ($\varepsilon$) và độ chính xác mô hình; khó giữ $\varepsilon$ nhỏ qua hàng trăm vòng. \\
+\hline
+\textbf{Secure Aggregation (MPC)} [7, 23] & Máy chủ tò mò đọc trọng số từng nút; DLG trên nút lẻ. & \textbf{Không mất mát} (kết quả tổng hợp chính xác tuyệt đối). & Trung bình--Cao: $\mathcal{O}(m^2 + md)$ tính toán; nhiều lượt trao đổi khóa. & Khó kết hợp trực tiếp với bộ lọc Byzantine (Krum) vì máy chủ không thấy vector đơn lẻ. \\
+\hline
+\textbf{Mã hóa đồng cấu (HE)} [2, 32] & Rò rỉ trung gian cho máy chủ hoặc bên nghe lén. & \textbf{Không mất mát} với các phép cộng tuyến tính. & \textbf{Rất cao}: kích thước bản mã phình $10\times$--$50\times$, tốn CPU. & Chỉ phù hợp kịch bản \textit{Cross-silo} ít nút (như VFL ngân hàng), không khả thi trên thiết bị di động. \\
+\hline
+\textbf{Krum / Trimmed Mean} [24, 25] & Đầu độc mô hình, lật nhãn, tấn công Byzantine. & Suy giảm nhẹ nếu dữ liệu Non-IID cực đoan (dễ lọc nhầm nút hiếm). & Krum tốn $\mathcal{O}(m^2 d)$ tại máy chủ; Median tốn $\mathcal{O}(md \log m)$. & Dễ nhầm lẫn giữa dữ liệu Non-IID hợp pháp và cập nhật độc hại; xung đột với SecAgg. \\
+\hline
+\end{tabularx}
+\end{table}
+
+% ----------------------------------------------------
+% MỤC 6
+% ----------------------------------------------------
+\section{Các ứng dụng thực tế tiêu biểu và bối cảnh Việt Nam}
+
+\subsection{Y tế và chẩn đoán hình ảnh chuyên sâu}
+Y tế là lĩnh vực mang lại giá trị xã hội cao nhất cho Học liên kết do dữ liệu hồ sơ bệnh án điện tử (EMR), ảnh chụp cắt lớp và dữ liệu gen chịu ràng buộc pháp lý nghiêm ngặt (HIPAA, GDPR) nên không thể tập trung tự do [8, 10].
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Nghiên cứu và phát triển thuốc mới -- Dự án MELLODDY [26]:} Mười tập đoàn dược phẩm hàng đầu thế giới (bao gồm Amgen, AstraZeneca, Bayer, Janssen, Merck, Novartis, v.v.) đã xây dựng liên minh MELLODDY triển khai Học liên kết đa tác vụ (\textit{multi-task FL}) trên hơn $2{,}6$ tỷ điểm dữ liệu hoạt tính cấu trúc hóa học QSAR độc quyền, giúp cải thiện hiệu năng dự đoán hoạt tính phân tử thuốc mà không bên nào phải tiết lộ bí mật sở hữu trí tuệ [26].
+    \item \textbf{Chẩn đoán đa phương thức và dự báo lâm sàng -- Nghiên cứu điển hình dự án EXAM [10]:} Do \textit{Mass General Brigham (Harvard)} phối hợp cùng \textit{NVIDIA} công bố trên tạp chí \textit{Nature Medicine} (2021), dự án EXAM (\textit{EMR CXR AI Model}) kết nối \textbf{20 cơ sở y tế trên 4 châu lục} với \textbf{16.148 ca bệnh COVID-19} để phân loại mức độ ưu tiên cấp cứu (\textit{triage}) và dự báo nhu cầu hỗ trợ oxy tại mốc 24 giờ và 72 giờ [10].
+    \begin{itemize}[leftmargin=*]
+        \item \textit{Kiến trúc đa phương thức và phân tầng bảo mật (Hình~\ref{fig:exam_security}):} Mỗi bệnh viện trích xuất 20 đặc trưng khách quan gồm 19 chỉ số sinh tồn/xét nghiệm từ hồ sơ EMR và 1 ảnh X-quang ngực (CXR) đầu tiên khi nhập viện cấp cứu. Đặc trưng ảnh được trích xuất qua mạng \textbf{ResNet-34}, sau đó hợp nhất với vector lâm sàng qua mạng \textbf{Deep \& Cross Network (DCN)} để dự báo điểm rủi ro liên tục (\textit{EXAM Score}) phân theo 4 mức can thiệp oxy. Hệ thống vận hành theo mô hình \textit{Cross-silo FL} trên nền tảng \textit{NVIDIA Clara Train SDK} (tiền thân của \textit{NVIDIA FLARE}), áp dụng cơ chế Độ riêng tư vi sai chống đảo ngược trọng số [10].
+        \item \textit{Kết quả thực nghiệm và lưu ý diễn giải số liệu (Bảng~\ref{tab:exam_results}):} Theo công bố gốc trên \textit{Nature Medicine} [10], mô hình toàn cục EXAM đạt \textbf{mức cải thiện tương đối (\textit{relative improvement}) +16\% về giá trị AUC trung bình} và \textbf{tăng +38\% tương đối về khả năng tổng quát hóa} trên các cơ sở kiểm thử chéo so với các mô hình huấn luyện cục bộ đơn lẻ tại từng bệnh viện (lưu ý: đây là tỷ lệ tăng trưởng tương đối so với đường cơ sở cục bộ chứ không phải phép cộng tuyệt đối vào thang đo $\mathrm{AUC} \in [0, 1]$). Trên tập kiểm thử độc lập, EXAM đạt $\mathrm{AUC} = 0{,}944$ (mốc 24h) và $0{,}924$ (mốc 72h).
+        \item \textit{Hạn chế thực tế:} Hệ thống vẫn đối mặt hai thách thức: khó kiểm tra lỗi chi tiết từng mẫu (\textit{post-hoc error analysis}) trên ảnh gốc đặt tại bệnh viện đối tác và hiện tượng trôi phân bố quần thể (\textit{population drift}) khi biến thể dịch bệnh hoặc phác đồ điều trị thay đổi theo thời gian [10].
+    \end{itemize}
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig5_exam_security.png}
+    \caption{Kiến trúc đa phương thức dự án EXAM tại từng bệnh viện (ResNet-34 + Deep \& Cross Network) kết hợp phân tầng phòng vệ đa lớp bảo mật [10, 22, 23, 24].}
+    \label{fig:exam_security}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Tổng hợp kết quả thực nghiệm nổi bật của mô hình học liên kết EXAM (Dayan et al., \textit{Nature Medicine}, 2021) [10]}
+\label{tab:exam_results}
+\vspace{0.15cm}
+\small
+\begin{tabularx}{\textwidth}{|p{4.3cm}|p{3.9cm}|X|}
+\hline
+\rowcolor{primaryblue}
+\textcolor{white}{\textbf{Chỉ số đánh giá}} & \textcolor{white}{\textbf{Kết quả của EXAM}} & \textcolor{white}{\textbf{Ý nghĩa thực tiễn và ghi chú đơn vị}} \\
+\hline
+Cải thiện AUC trung bình & \textbf{+16\% (tăng tương đối)} & Tính theo mức cải thiện tương đối so với mô hình tự huấn luyện cục bộ tại từng bệnh viện (tránh nhầm thành cộng tuyệt đối vào thang $\mathrm{AUC} \in [0, 1]$). \\
+\hline
+Tăng khả năng tổng quát hóa & \textbf{+38\% (tăng tương đối)} & Mức tăng tương đối khi đánh giá chéo mô hình toàn cục trên dữ liệu bệnh viện ngoài tập huấn luyện cục bộ. \\
+\hline
+AUC trên tập kiểm thử độc lập & \textbf{0,944 (24h) / 0,924 (72h)} & Giá trị AUC tuyệt đối vượt trội hiệu năng trung bình tại các cơ sở tham gia huấn luyện. \\
+\hline
+Dự báo thở máy / tử vong (24h) & Độ nhạy \textbf{0,950}; Độ đặc hiệu \textbf{0,882} & Đạt tại bệnh viện kiểm thử độc lập lớn nhất (CDH), giảm thiểu tỷ lệ bỏ sót ca nặng (âm tính giả). \\
+\hline
+\end{tabularx}
+\end{table}
+
+\subsection{Tài chính, ngân hàng và quản trị rủi ro}
+Trong lĩnh vực tài chính -- ngân hàng, các hành vi gian lận thẻ và rửa tiền thường diễn ra phân tán qua nhiều định chế tài chính độc lập, trong khi quy định bảo mật khách hàng và cạnh tranh thương mại ngăn cấm chia sẻ dữ liệu giao dịch thô [2].
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Chấm điểm tín dụng liên ngành (VFL) và chống rửa tiền (AML):} Ngân hàng thương mại kết hợp theo chiều dọc cùng nhà mạng viễn thông hoặc nền tảng thương mại điện tử để làm giàu đặc trưng đánh giá rủi ro tín dụng, đồng thời hợp tác nhận diện mạng lưới luân chuyển dòng tiền bất hợp pháp xuyên ngân hàng [2, 32].
+    \item \textbf{Phát hiện gian lận thanh toán liên ngân hàng -- Nghiên cứu điển hình công nghiệp Dự án Aikya (2026) [11, 12]:} Công bố vào tháng 4/2026 bởi \textit{Kinexys by J.P. Morgan} phối hợp cùng \textit{BNY}, \textit{Royal Bank of Canada (RBC)}, \textit{DeepTempo} và \textit{NVIDIA}, Dự án Aikya là một minh họa thực tiễn tiêu biểu cho kiến trúc \textit{Cross-silo FL} trên hạ tầng tài chính [11].
+    \begin{itemize}[leftmargin=*]
+        \item \textit{Kiến trúc bảo mật:} Aikya triển khai nền tảng mã nguồn mở \textit{NVIDIA FLARE} trong môi trường biệt lập (\textit{secure sandbox}) trên đám mây \textit{NVIDIA DGX Cloud}; mỗi ngân hàng huấn luyện cục bộ, áp dụng Độ riêng tư vi sai và chỉ chia sẻ bản cập nhật trọng số mã hóa nhằm ngăn nguy cơ tập trung dữ liệu (\textit{honeypot}) và tuân thủ quy định lưu trú dữ liệu (\textit{data residency}) [11].
+        \item \textit{Ghi chú minh bạch học thuật về độ tin cậy nguồn:} Cần nhấn mạnh rằng hai tài liệu [11, 12] về Dự án Aikya hiện là \textit{thông cáo công nghiệp và tin tức chuyên ngành ở giai đoạn thử nghiệm ý tưởng (Proof-of-Concept), chưa phải bài báo khoa học qua bình duyệt (peer-reviewed)} như các công trình EXAM [10] hay MELLODDY [26]. Các thông cáo hiện mới nêu đánh giá định tính về khả năng phát hiện sớm mẫu gian lận mới nổi (nhóm ``Type 1'') và chưa công bố lưu lượng giao dịch hay bảng số liệu định lượng chi tiết [12]. Việc triển khai thương mại quy mô rộng vẫn cần giải quyết rào cản khung pháp lý chia sẻ tri thức xuyên biên giới và chi phí vận hành hạ tầng tại chỗ cho ngân hàng quy mô nhỏ [12].
+    \end{itemize}
+\end{itemize}
+
+\subsection{Thiết bị di động thông minh và điện toán biên}
+Triển khai thực tế có quy mô người dùng lớn nhất của Học liên kết thuộc về lĩnh vực thiết bị di động thông minh, tiêu biểu là hệ thống dự đoán từ trên bàn phím \textbf{Google Gboard} do Hard và cộng sự công bố [27] trên nền tảng hệ thống quy mô lớn của Bonawitz và cộng sự [7].
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Bài toán và ràng buộc thiết bị biên:} Gợi ý từ tiếp theo và biểu tượng cảm xúc trên điện thoại đòi hỏi độ trễ suy luận cực thấp ($<20$~ms) và dung lượng bộ nhớ nhỏ, trong khi lịch sử gõ phím chứa thông tin cực kỳ nhạy cảm như mật khẩu, số thẻ và tin nhắn riêng tư nên không thể thu thập lên máy chủ [27].
+    \item \textbf{Kiến trúc mô hình và lịch trình huấn luyện:} Nhóm tác giả sử dụng mạng hồi tiếp biến thể \textbf{CIFG-LSTM} (\textit{Coupled Input and Forget Gate}), hợp nhất cổng đầu vào và cổng quên để giảm $25\%$ số tham số mỗi cell hồi tiếp so với LSTM chuẩn, kết hợp ràng buộc trọng số (\textit{weight tying}) giữa lớp nhúng từ và lớp chiếu đầu ra [27]. Thiết bị chỉ tham gia huấn luyện nền bằng thuật toán \textit{FedAvg} vào ban đêm khi thỏa mãn đồng thời ba điều kiện: đang cắm sạc, kết nối Wi-Fi không giới hạn dung lượng và ở trạng thái nhàn rỗi [7, 27].
+    \item \textbf{Kết quả định lượng và hạn chế:} Huấn luyện liên kết trên quy mô khoảng \textbf{1,5 triệu thiết bị và 600 triệu câu gõ thực tế} giúp mô hình CIFG đạt mức tăng \textbf{tương đối $\sim 5{,}0\%$--$5{,}3\%$ ở chỉ số Top-1 Recall} (tăng $\sim 0{,}8\%$ tuyệt đối) khi đánh giá trên bộ đệm người dùng thực tế so với cùng kiến trúc huấn luyện tập trung từ nhật ký máy chủ (7,5 tỷ câu đã lọc), đồng thời vượt xa mô hình n-gram truyền thống [27]. Tuy vậy, hệ thống đối mặt hiện tượng \textit{thiên lệch chọn mẫu thiết bị} (\textit{device selection bias}): các thiết bị cấu hình cao hoặc thường xuyên cắm sạc ban đêm đóng góp nhiều hơn thiết bị đời cũ ở các múi giờ hoặc phân khúc thu nhập khác [7, 8].
+\end{itemize}
+
+\subsection{Xe tự hành và giao thông thông minh}
+Mỗi xe tự hành trang bị hệ thống đa cảm biến (camera độ phân giải cao, LiDAR, radar, định vị IMU) tạo ra lượng dữ liệu thô khổng lồ: theo ước tính công nghiệp của Intel được Posner và cộng sự trích dẫn [28], một xe tự hành sinh ra khoảng \textbf{4 Terabyte (4~TB) dữ liệu mỗi ngày}. Mạng di động 5G/V2X không thể tải liên tục hàng terabyte dữ liệu thô của hàng trăm nghìn phương tiện về trung tâm, đồng thời lộ trình di chuyển là thông tin riêng tư cần bảo vệ [28].
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Mạng xe liên kết (\textit{Federated Vehicular Networks -- FVN}):} Posner và cộng sự [28] hệ thống hóa kiến trúc FVN cho phép các phương tiện tự huấn luyện cục bộ bài toán nhận diện vật cản, dự báo luồng giao thông và tối ưu lộ trình tại biên rồi trao đổi tham số qua trạm ven đường (\textit{Roadside Units -- RSU}) hoặc mạng V2V/V2I.
+    \item \textbf{Học sâu liên kết cho điều khiển lái tự động và bảo toàn bằng Blockchain:} Nguyen và cộng sự (IEEE IV 2022 [30]) phát triển khung \textit{FADNet} (\textit{Federated Autonomous Driving Network}) giúp ổn định hội tụ chính sách điều khiển lái trên dữ liệu đường sá đa điều kiện thời tiết. Để khắc phục nguy cơ nút giả mạo và mất kết nối máy chủ trung tâm khi xe di chuyển tốc độ cao, Pokhrel và Choi (IEEE TCOM 2020 [29]) đề xuất kết hợp Học liên kết với Blockchain phi tập trung nhằm xác thực đóng góp cập nhật và thiết lập cơ chế khuyến khích cho các phương tiện tham gia. Thách thức còn bỏ ngỏ là thời gian liên kết ngắn khi xe đi qua vùng phủ sóng của một trạm RSU và yêu cầu chứng nhận an toàn thời gian thực nghiêm ngặt [28, 30].
+\end{itemize}
+
+\subsection{Tiềm năng ứng dụng và thách thức triển khai tại Việt Nam}
+Trong bối cảnh Việt Nam đẩy mạnh chuyển đổi số quốc gia giai đoạn 2025--2026, Học liên kết sở hữu tính cấp thiết thực tiễn cao:
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Tuân thủ Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15 [15]:} Với hiệu lực thi hành từ ngày 01/01/2026 kế thừa Nghị định 13/2023/NĐ-CP, việc doanh nghiệp gom dữ liệu khách hàng đa nguồn về một kho tập trung đối mặt rủi ro pháp lý lớn về mục đích sử dụng và chuyển dữ liệu xuyên biên giới. Học liên kết cho phép các tập đoàn tài chính -- viễn thông nội địa hợp tác nâng cao chất lượng mô hình mà dữ liệu vẫn lưu giữ tại máy chủ riêng của từng đơn vị.
+    \item \textbf{Liên thông y tế thông minh trên nền tảng Hồ sơ bệnh án điện tử (EMR):} Theo \textbf{Thông tư số 13/2025/TT-BYT} ban hành ngày 06/06/2025 của Bộ Y tế [16], các cơ sở khám chữa bệnh triển khai bệnh án điện tử kết nối định danh VNeID theo lộ trình chuẩn hóa hạ tầng CNTT. Học liên kết giữa các bệnh viện tuyến trung ương (như Bạch Mai, Chợ Rẫy, Việt Đức) và bệnh viện tuyến tỉnh tạo cơ hội xây dựng mô hình AI hỗ trợ chẩn đoán phù hợp đặc thù dịch tễ người Việt mà không vi phạm quy định bảo mật hồ sơ bệnh án [15, 16].
+    \item \textbf{Thách thức đặc thù tại Việt Nam:} Độ đồng bộ dữ liệu giữa các bệnh viện và ngân hàng còn chênh lệch (Non-IID cao do khác biệt phần mềm HIS/Core Banking), hạ tầng GPU tại chỗ ở nhiều cơ sở tuyến dưới còn hạn chế và thiếu bộ chuẩn kỹ thuật định lượng cho việc kiểm định an toàn mô hình chia sẻ.
+\end{itemize}
+
+% ----------------------------------------------------
+% MỤC 7
+% ----------------------------------------------------
+\section{Các khung nền tảng phần mềm phổ biến và tiêu chí lựa chọn}
+
+\subsection{So sánh các khung nền tảng mã nguồn mở chủ đạo}
+Sự trưởng thành của Học liên kết gắn liền với các bộ công cụ mã nguồn mở giúp chuẩn hóa luồng điều phối, giao tiếp mạng và mô-đun bảo mật. Bảng~\ref{tab:framework_comparison} tổng hợp và so sánh năm nền tảng phổ biến nhất hiện nay kèm công bố gốc tương ứng [9, 31, 32, 33, 34].
+
+\begin{table}[H]
+\centering
+\caption{So sánh các khung nền tảng mã nguồn mở phổ biến cho Học liên kết}
+\label{tab:framework_comparison}
+\vspace{0.15cm}
+\footnotesize
+\begin{tabularx}{\textwidth}{|p{2.45cm}|p{2.35cm}|X|p{2.7cm}|p{2.4cm}|}
+\hline
+\rowcolor{primaryblue}
+\textcolor{white}{\textbf{Nền tảng}} & \textcolor{white}{\textbf{Đơn vị phát triển}} & \textcolor{white}{\textbf{Đặc tính kiến trúc \& bảo mật tiêu biểu}} & \textcolor{white}{\textbf{Thư viện ML \& Kịch bản chính}} & \textcolor{white}{\textbf{Lĩnh vực ưu tiên}} \\
+\hline
+\textbf{TensorFlow Federated (TFF)} [31] & Google Brain (2019) & Tách hai tầng: API cấp cao (FL API) và ngôn ngữ tính toán phân tán cấp thấp (FC API); mô phỏng lớn trên một máy/cụm. & TensorFlow; mạnh về \textit{Simulation \& Cross-device}. & Nghiên cứu thuật toán học thuật và mô phỏng quy mô lớn. \\
+\hline
+\textbf{Flower} [9] & Đại học Cambridge / Flower Labs (2020) & Kiến trúc nhẹ, gRPC hiệu năng cao, không phụ thuộc framework (\textit{framework-agnostic}), hỗ trợ SuperLink/SuperNode thực tế. & PyTorch, TF, JAX, scikit-learn; \textit{Cross-device \& Cross-silo}. & Từ nghiên cứu nhanh tới triển khai biên trên Android/IoT. \\
+\hline
+\textbf{FATE} [32] & Webank \& Linux Foundation (2021) & Mạnh về \textit{Vertical FL} và FTL; tích hợp sẵn PSI, Paillier HE, Secret Sharing và giao diện quản trị FATEBoard. & PyTorch, TF, cây quyết định SecureBoost; \textit{Cross-silo}. & Tài chính, ngân hàng, bảo hiểm và viễn thông. \\
+\hline
+\textbf{OpenFL} [33] & Intel \& Liên minh y tế (2022) & Giao thức bảo mật mTLS, hỗ trợ thực thi trong vùng phần cứng tin cậy Intel SGX (TEE), quản lý vòng đời mô hình chặt chẽ. & PyTorch, TensorFlow; \textit{Cross-silo}. & Chẩn đoán hình ảnh y tế đa bệnh viện (FeTS). \\
+\hline
+\textbf{NVIDIA FLARE} [34] & NVIDIA (2022) & Kế thừa Clara Train SDK; kiến trúc điều phối sự kiện mở rộng mạnh, hỗ trợ tăng tốc GPU, DP, HE (TenSEAL) và mô phỏng sang thực tế. & PyTorch, TF, MONAI; \textit{Cross-silo \& FedLLM}. & Y tế (EXAM [10]), tài chính (Aikya [11]) và doanh nghiệp. \\
+\hline
+\end{tabularx}
+\end{table}
+
+\subsection{Phân tích kiến trúc và tiêu chí lựa chọn theo bài toán thực tế}
+Không có một khung nền tảng duy nhất tối ưu cho mọi bối cảnh; kỹ sư KHMT cần lựa chọn dựa trên bốn trục tiêu chí sau:
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Mô phỏng thuật toán so với triển khai vận hành thực tế (\textit{Simulation vs.\ Production}):} Nếu mục tiêu là kiểm chứng thuật toán tối ưu mới trên tập dữ liệu học thuật với hàng nghìn nút ảo, \textbf{TFF} [31] và chế độ mô phỏng của \textbf{Flower} [9] là lựa chọn nhanh gọn nhất. Khi cần chuyển mã nguồn trực tiếp ra mạng lưới thiết bị thật hoặc cụm Docker/Kubernetes nhiều tổ chức, \textbf{Flower}, \textbf{OpenFL} và \textbf{NVIDIA FLARE} vượt trội hơn TFF nhờ khả năng tách biệt giao tiếp mạng thực tế [9, 33, 34].
+    \item \textbf{Học liên kết ngang so với Học liên kết dọc (\textit{HFL vs.\ VFL}):} Các bài toán tài chính -- viễn thông đòi hỏi ghép cột đặc trưng trên tập khách hàng chung (VFL) kết hợp mã hóa đồng cấu và cây tăng cường độ dốc (\textit{SecureBoost}) phù hợp nhất với \textbf{FATE} [32], nhờ bộ mô-đun PSI và mật mã tích hợp sẵn đạt chuẩn công nghiệp.
+    \item \textbf{Yêu cầu bảo mật phần cứng và tăng tốc GPU (\textit{Cross-silo doanh nghiệp}):} Trong y tế đa trung tâm hoặc tinh chỉnh mô hình lớn trên đa GPU, \textbf{OpenFL} nổi bật nhờ hỗ trợ vùng an toàn phần cứng TEE (Intel SGX) [33], trong khi \textbf{NVIDIA FLARE} cho phép tái sử dụng luồng huấn luyện phân tán hiệu năng cao với MONAI và các bộ lọc DP/HE tích hợp [34].
+    \item \textbf{Tính linh hoạt đa thư viện và thiết bị nhúng (\textit{Cross-device / Edge}):} \textbf{Flower} [9] có rào cản gia nhập thấp nhất và tương thích rộng rãi từ Raspberry Pi, điện thoại Android tới cụm GPU, giúp rút ngắn thời gian chuyển giao từ nguyên mẫu nghiên cứu sang ứng dụng biên.
+\end{enumerate}
+
+% ----------------------------------------------------
+% MỤC 8
+% ----------------------------------------------------
+\section{Xu hướng nghiên cứu hiện đại (2022--2026) và kết luận}
+
+\subsection{Các mũi nhọn nghiên cứu giai đoạn 2022--2026}
+Nếu giai đoạn 2017--2021 đặt nền móng cho vòng lặp \textit{FedAvg}, kiểm soát Non-IID (\textit{FedProx}, \textit{SCAFFOLD}) và bảo mật cơ bản, thì giai đoạn 2022--2026 chứng kiến sự dịch chuyển mạnh mẽ sang năm hướng nghiên cứu mũi nhọn sau:
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Học liên kết cho Mô hình Ngôn ngữ Lớn (\textit{Federated LLMs \& PEFT/LoRA}):} Huấn luyện toàn bộ tham số LLM hàng tỷ tham số tại nút biên là bất khả thi. Xu hướng chủ đạo kết hợp Học liên kết với kỹ thuật tinh chỉnh tham số hiệu quả (\textit{Parameter-Efficient Fine-Tuning -- PEFT}), tiêu biểu là thích ứng hạng thấp (\textit{Low-Rank Adaptation -- LoRA}). Khung nghiên cứu \textbf{OpenFedLLM} (Ye và cộng sự, KDD 2024 [35]) hỗ trợ huấn luyện chỉ dẫn liên kết (\textit{Federated Instruction Tuning}) và căn chỉnh giá trị (\textit{Value Alignment}) trên dữ liệu riêng tư đa miền. Đặc biệt, \textbf{FFA-LoRA} (Sun và cộng sự, ICLR 2024 [36]) khắc phục hiện tượng bất ổn định và khuếch đại nhiễu DP khi tổng hợp hai ma trận hạng thấp $(A, B)$ bằng cách đóng băng ma trận khởi tạo ngẫu nhiên $A$ và chỉ cập nhật/truyền ma trận $B$, vừa giảm một nửa chi phí truyền thông vừa tăng độ ổn định dưới bảo vệ DP [36].
+    \item \textbf{Học liên kết Cá nhân hóa (\textit{Personalized Federated Learning -- PFL}):} Thay vì ép mọi nút có phân phối Non-IID dùng chung đúng một mô hình toàn cục, PFL tối ưu mô hình riêng thích nghi với từng nút [37]. Các hướng tiếp cận tiêu biểu gồm tách lớp chia sẻ và lớp cá nhân hóa tại cục bộ như \textbf{FedPer} [38], dùng bao hàm Moreau (\textit{Moreau Envelopes}) để tách bài toán tối ưu cá nhân khỏi mô hình chung như \textbf{pFedMe} (Dinh và cộng sự, NeurIPS 2020 [39]), và khuôn khổ \textbf{Ditto} (Li và cộng sự, ICML 2021 [40]) giúp cải thiện đồng thời độ chính xác cá nhân, tính công bằng và khả năng chống tấn công đầu độc.
+    \item \textbf{Học quên liên kết (\textit{Federated Unlearning -- FU}):} Đáp ứng yêu cầu ``Quyền được lãng quên'' (\textit{Right to Be Forgotten}) trong GDPR [13] và quyền yêu cầu xóa dữ liệu trong Luật 91/2025/QH15 [15], Học quên liên kết nghiên cứu phương pháp xóa bỏ triệt để ảnh hưởng của một nút hoặc tập mẫu khỏi mô hình toàn cục đã huấn luyện mà không phải huấn luyện lại từ đầu [41]. Khảo sát toàn diện của Liu và cộng sự (ACM Computing Surveys 2024 [41]) hệ thống hóa các hướng xóa lịch sử gradient (\textit{gradient ascent / calibration}), khôi phục điểm kiểm tra và đánh giá khả năng kiểm chứng việc ``đã quên''.
+    \item \textbf{Học phân tách liên kết (\textit{Split Federated Learning -- SplitFed}):} Kết hợp song song hóa của FL với phép chia tách tầng mạng của Học phân tách (\textit{Split Learning}), \textbf{SplitFed} (Thapa và cộng sự, AAAI 2022 [42]) giữ lại các tầng đầu nhỏ gọn trên thiết bị biên yếu và đẩy phần thân mạng nơ-ron nặng lên máy chủ chuyên dụng, giúp các thiết bị IoT siêu nhỏ vẫn huấn luyện được mô hình sâu mà không lộ dữ liệu thô [42].
+    \item \textbf{Học liên kết Phi tập trung hoàn toàn (\textit{Decentralized FL}) và Học liên kết Xanh (\textit{Green FL}):} Để loại bỏ hoàn toàn điểm nghẽn máy chủ trung tâm, các kiến trúc mạng ngang hàng (\textit{gossip/ring/blockchain}) được hệ thống hóa trong khảo sát của Beltrán và cộng sự (IEEE COMST 2023 [43]). Song song đó, Qiu và cộng sự (JMLR 2023 [44]) lần đầu định lượng dấu chân carbon của FL, chỉ ra rằng chi phí truyền thông không dây lặp lại có thể làm FL tiêu thụ năng lượng cao hơn học tập trung nếu thiếu thuật toán nén và lịch điều phối tiết kiệm năng lượng -- mở đường cho nghiên cứu \textit{Green Federated Learning} [44].
+\end{enumerate}
+
+\subsection{Kết luận tổng quan}
+Học liên kết đã chuyển mình từ một ý tưởng lý thuyết tối ưu phân tán thành trụ cột công nghệ thiết yếu cho trí tuệ nhân tạo có trách nhiệm trong kỷ nguyên dữ liệu phân tán. Thông qua hệ thống hóa nền tảng toán học, chứng minh thực nghiệm ưu thế khử trôi mô hình của \textit{SCAFFOLD} và \textit{FedNova} trên dữ liệu Non-IID, phân tích ma trận đánh đổi bảo mật -- hiệu năng, cùng việc đối chiếu các hệ thống thực tế từ y tế, tài chính đến di động và xe tự hành, bài tiểu luận khẳng định Học liên kết là lời giải kỹ thuật khả thi nhất để cân bằng giữa khai thác tri thức đa nguồn và tuân thủ pháp lý bảo vệ dữ liệu cá nhân (bao gồm Luật số 91/2025/QH15 tại Việt Nam). Sự giao thoa giữa tối ưu hóa không đồng nhất, mật mã học hiệu quả và tinh chỉnh hạng thấp cho LLM sẽ tiếp tục định hình thế hệ hệ thống AI phân tán tin cậy trong những năm tới.
+
+% ----------------------------------------------------
+% MỤC 9
+% ----------------------------------------------------
+\section{Phần dùng công cụ AI và phần tự thực hiện}
+Thực hiện đúng chuẩn mực liêm chính học thuật của Trường Đại học Công nghệ -- ĐHQGHN, bài tiểu luận công khai minh bạch phạm vi hỗ trợ của công cụ trí tuệ nhân tạo tạo sinh (Google Gemini / Antigravity) và phần công việc do sinh viên trực tiếp thực hiện tại Bảng~\ref{tab:ai_contribution}.
+
+\begin{table}[H]
+\centering
+\caption{Phân định minh bạch phạm vi công việc giữa công cụ AI và sinh viên thực hiện (Trần Đức Quang)}
+\label{tab:ai_contribution}
+\vspace{0.15cm}
+\small
+\begin{tabularx}{\textwidth}{|p{3.3cm}|X|X|}
+\hline
+\rowcolor{primaryblue}
+\textcolor{white}{\textbf{Hạng mục công việc}} & \textcolor{white}{\textbf{Nội dung công cụ AI hỗ trợ}} & \textcolor{white}{\textbf{Nội dung sinh viên tự thực hiện}} \\
+\hline
+Xác định bài toán và xây dựng đề cương & Gợi ý mở rộng các chủ đề hiện đại giai đoạn 2022--2026 và sắp xếp lại cân đối dung lượng giữa các chương mục. & Xác định phạm vi bài toán, bối cảnh pháp lý Việt Nam (Luật 91/2025/QH15, Thông tư 13/2025/TT-BYT) và cấu trúc luận điểm chính. \\
+\hline
+Toán học, thuật toán và thực nghiệm & Hỗ trợ phác thảo mã nguồn khung thí nghiệm Python/NumPy và gợi ý trình bày bảng độ phức tạp. & Kiểm chứng chặt chẽ các công thức (1)--(10), trực tiếp thiết lập tham số, thực thi thí nghiệm mô phỏng trên \textit{UCI Digits} và phân tích số liệu thực tế thu được. \\
+\hline
+Tìm kiếm tài liệu và kiểm định nguồn & Hỗ trợ tra cứu thông tin thư mục cho 44 tài liệu khoa học, pháp lý và công nghiệp liên quan. & Đối chiếu độc lập từng trích dẫn gốc, phân định minh bạch giữa công trình khoa học bình duyệt ([10], [26]) và thông cáo công nghiệp ([11], [12]). \\
+\hline
+Trực quan hóa và hoàn thiện văn bản & Hỗ trợ sinh mã vẽ sơ đồ Matplotlib và rà soát lỗi chính tả, định dạng LaTeX/PDF/DOCX. & Thiết kế bố cục thông tin từng hình vẽ, chuẩn hóa thuật ngữ song ngữ Anh--Việt, biên tập nội dung cuối cùng và chịu trách nhiệm toàn diện về tính trung thực học thuật. \\
+\hline
+\end{tabularx}
+\end{table}
+
+\textbf{Cam đoan liêm chính học thuật:} Mọi công thức toán học, số liệu thực nghiệm trong Mục 4.6 (Bảng~\ref{tab:exp_results}, Hình~\ref{fig:exp_benchmark}), các chỉ số trích dẫn từ nghiên cứu gốc (Bảng~\ref{tab:exam_results}) và toàn bộ danh mục 44 tài liệu tham khảo đều đã được sinh viên thực hiện kiểm chứng độc lập và tái lập từ mã nguồn thực tế; công cụ AI không được dùng để ngụy tạo hoặc suy diễn số liệu thực nghiệm.
+
+% ----------------------------------------------------
+% TÀI LIỆU THAM KHẢO
+% ----------------------------------------------------
+\newpage
+\section*{Các nguồn tài liệu tham khảo}
+\addcontentsline{toc}{section}{Các nguồn tài liệu tham khảo}
+
+\begin{enumerate}[label={[\arabic*]},leftmargin=*,itemsep=3pt]
+    \item B. McMahan, E. Moore, D. Ramage, S. Hampson, and B. A. y Arcas, ``Communication-Efficient Learning of Deep Networks from Decentralized Data,'' in \textit{Proc. 20th Int. Conf. Artif. Intell. Statist. (AISTATS)}, PMLR, vol. 54, pp. 1273--1282, 2017.
+    \item Q. Yang, Y. Liu, T. Chen, and Y. Tong, ``Federated Machine Learning: Concept and Applications,'' \textit{ACM Trans. Intell. Syst. Technol. (TIST)}, vol. 10, no. 2, pp. 1--19, 2019.
+    \item T. Li, A. K. Sahu, M. Zaheer, M. Sanjabi, A. Talwalkar, and V. Smith, ``Federated Optimization in Heterogeneous Networks,'' in \textit{Proc. Mach. Learn. Syst. (MLSys)}, vol. 2, pp. 429--450, 2020.
+    \item S. P. Karimireddy, S. Kale, M. Mohri, S. Reddi, S. Stich, and A. T. Suresh, ``SCAFFOLD: Stochastic Controlled Averaging for Federated Learning,'' in \textit{Proc. 37th Int. Conf. Mach. Learn. (ICML)}, PMLR, vol. 119, pp. 5132--5143, 2020.
+    \item J. Wang, Q. Liu, H. Liang, G. Joshi, and H. V. Poor, ``Tackling the Objective Inconsistency Problem in Heterogeneous Federated Optimization,'' in \textit{Adv. Neural Inf. Process. Syst. (NeurIPS)}, vol. 33, pp. 7611--7623, 2020.
+    \item L. Zhu, Z. Liu, and S. Han, ``Deep Leakage from Gradients,'' in \textit{Adv. Neural Inf. Process. Syst. (NeurIPS)}, vol. 32, pp. 14774--14784, 2019.
+    \item K. Bonawitz et al., ``Towards Federated Learning at Scale: System Design,'' in \textit{Proc. Mach. Learn. Syst. (MLSys)}, 2019.
+    \item P. Kairouz et al., ``Advances and Open Problems in Federated Learning,'' \textit{Found. Trends Mach. Learn.}, vol. 14, no. 1--2, pp. 1--210, 2021.
+    \item D. J. Beutel et al., ``Flower: A Friendly Federated Learning Research Framework,'' \textit{arXiv preprint arXiv:2007.14390}, 2020.
+    \item I. Dayan et al., ``Federated learning for predicting clinical outcomes in patients with COVID-19,'' \textit{Nature Medicine}, vol. 27, no. 10, pp. 1735--1743, 2021.
+    \item J.P. Morgan Payments, ``Kinexys by J.P. Morgan brings collaborative AI to fraud detection with BNY, RBC, DeepTempo and NVIDIA,'' \textit{J.P. Morgan Payments Newsroom (Công bố công nghiệp chưa bình duyệt)}, Apr. 27, 2026. [Online]. Available: \url{https://www.jpmorgan.com/payments/newsroom/project-aikya-federated-learning-fraud-detection}
+    \item Suit Up, ``Kinexys, BNY, RBC Launch Federated-Learning Fraud Detection with DeepTempo and NVIDIA,'' \textit{Industry News Release (Nguồn tin công nghiệp)}, Jun. 12, 2026. [Online]. Available: \url{https://suit-up.info/news/kinexys-bny-rbc-launch-federated-learning-fraud-detection-7291ac/}
+    \item European Parliament and Council of the European Union, ``Regulation (EU) 2016/679 (General Data Protection Regulation -- GDPR),'' \textit{Official Journal of the European Union}, L 119, pp. 1--88, Apr. 27, 2016.
+    \item United States Congress, ``Health Insurance Portability and Accountability Act of 1996 (HIPAA),'' Public Law 104-191, 110 Stat. 1936, Aug. 21, 1996 (45 C.F.R. Parts 160, 162, 164).
+    \item Quốc hội nước Cộng hòa xã hội chủ nghĩa Việt Nam, ``Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15,'' ban hành ngày 26/06/2025, hiệu lực thi hành từ 01/01/2026 (kế thừa và nâng cấp từ Nghị định số 13/2023/NĐ-CP ngày 17/04/2023 của Chính phủ).
+    \item Bộ Y tế Việt Nam, ``Thông tư số 13/2025/TT-BYT hướng dẫn triển khai hồ sơ bệnh án điện tử,'' ban hành ngày 06/06/2025.
+    \item D. Alistarh, D. Grubic, J. Li, R. Tomioka, and M. Vojnovic, ``QSGD: Communication-Efficient SGD via Gradient Quantization and Encoding,'' in \textit{Adv. Neural Inf. Process. Syst. (NeurIPS)}, vol. 30, pp. 1709--1720, 2017.
+    \item Y. Lin, S. Han, H. Mao, Y. Wang, and W. J. Dally, ``Deep Gradient Compression: Reducing the Communication Bandwidth for Distributed Training,'' in \textit{Int. Conf. Learn. Represent. (ICLR)}, 2018.
+    \item C. Xie, S. Koyejo, and I. Gupta, ``Asynchronous Federated Optimization,'' \textit{arXiv preprint arXiv:1903.03934}, 2019.
+    \item R. Shokri, M. Stronati, C. Song, and V. Shmatikov, ``Membership Inference Attacks Against Machine Learning Models,'' in \textit{Proc. 2017 IEEE Symp. Security Privacy (S\&P)}, pp. 3--18, 2017.
+    \item M. Abadi, A. Chu, I. Goodfellow, H. B. McMahan, I. Mironov, K. Talwar, and L. Zhang, ``Deep Learning with Differential Privacy,'' in \textit{Proc. 2016 ACM SIGSAC Conf. Comput. Commun. Secur. (CCS)}, pp. 308--318, 2016.
+    \item K. Wei et al., ``Federated Learning With Differential Privacy: Algorithms and Performance Analysis,'' \textit{IEEE Trans. Inf. Forensics Security}, vol. 15, pp. 3454--3469, 2020.
+    \item K. Bonawitz et al., ``Practical Secure Aggregation for Privacy-Preserving Machine Learning,'' in \textit{Proc. 2017 ACM SIGSAC Conf. Comput. Commun. Secur. (CCS)}, pp. 1175--1191, 2017.
+    \item P. Blanchard, E. M. El Mhamdi, R. Guerraoui, and J. Stainer, ``Machine Learning with Adversaries: Byzantine Tolerant Gradient Descent,'' in \textit{Adv. Neural Inf. Process. Syst. (NeurIPS)}, vol. 30, pp. 119--129, 2017.
+    \item D. Yin, Y. Chen, R. Kannan, and P. Bartlett, ``Byzantine-Robust Distributed Learning: Towards Optimal Statistical Rates,'' in \textit{Proc. 35th Int. Conf. Mach. Learn. (ICML)}, PMLR, vol. 80, pp. 5650--5659, 2018.
+    \item W. Heyndrickx et al., ``MELLODDY: Cross-pharma Federated Learning at Unprecedented Scale Unlocks Benefits in QSAR without Compromising Proprietary Information,'' \textit{J. Chem. Inf. Model.}, vol. 64, no. 7, pp. 2331--2344, 2024.
+    \item A. Hard et al., ``Federated Learning for Mobile Keyboard Prediction,'' \textit{arXiv preprint arXiv:1811.03604}, 2018.
+    \item J. Posner, L. Tseng, M. Aloqaily, and Y. Jararweh, ``Federated Learning in Vehicular Networks: Opportunities and Solutions,'' \textit{IEEE Network}, vol. 35, no. 2, pp. 152--159, 2021.
+    \item S. R. Pokhrel and J. Choi, ``Federated Learning With Blockchain for Autonomous Vehicles: Analysis and Design Challenges,'' \textit{IEEE Trans. Commun.}, vol. 68, no. 8, pp. 4734--4746, 2020.
+    \item A. Nguyen, T. Do, M. Tran, B. X. Nguyen, C. Duong, T. Phan, E. Tjiputra, and Q. D. Tran, ``Deep Federated Learning for Autonomous Driving,'' in \textit{Proc. IEEE Intell. Vehicles Symp. (IV)}, pp. 1824--1830, 2022.
+    \item A. Ingerman and K. Ostrowski, ``Introducing TensorFlow Federated,'' \textit{TensorFlow / Google AI Documentation}, Mar. 2019. [Online]. Available: \url{https://www.tensorflow.org/federated}
+    \item Y. Liu, T. Fan, T. Chen, Q. Xu, and Q. Yang, ``FATE: An Industrial Grade Platform for Collaborative Learning With Data Protection,'' \textit{J. Mach. Learn. Res. (JMLR)}, vol. 22, no. 226, pp. 1--6, 2021.
+    \item P. Foley et al., ``OpenFL: The open federated learning library,'' \textit{Phys. Med. Biol.}, vol. 67, no. 21, 214001, 2022.
+    \item H. R. Roth et al., ``NVIDIA FLARE: Federated Learning from Simulation to Real-World,'' \textit{arXiv preprint arXiv:2210.13291}, 2022.
+    \item R. Ye, W. Wang, J. Chai, D. Li, Z. Li, Y. Xu, Y. Du, Y. Wang, and S. Chen, ``OpenFedLLM: Training Large Language Models on Decentralized Private Data via Federated Learning,'' in \textit{Proc. 30th ACM SIGKDD Conf. Knowl. Discov. Data Min. (KDD)}, pp. 6137--6147, 2024.
+    \item Y. Sun, Z. Li, Y. Li, and B. Ding, ``Improving LoRA in Privacy-preserving Federated Learning,'' in \textit{Int. Conf. Learn. Represent. (ICLR)}, 2024.
+    \item A. Z. Tan, H. Yu, L. Cui, and Q. Yang, ``Towards Personalized Federated Learning,'' \textit{IEEE Trans. Neural Netw. Learn. Syst.}, vol. 34, no. 12, pp. 9587--9603, 2023.
+    \item M. G. Arivazhagan, V. Aggarwal, A. K. Singh, and S. Sun, ``Federated Learning with Personalization Layers,'' \textit{arXiv preprint arXiv:1912.00818}, 2019.
+    \item C. T. Dinh, N. H. Tran, and T. D. Nguyen, ``Personalized Federated Learning with Moreau Envelopes,'' in \textit{Adv. Neural Inf. Process. Syst. (NeurIPS)}, vol. 33, pp. 21394--21405, 2020.
+    \item T. Li, S. Hu, A. Beirami, and V. Smith, ``Ditto: Fair and Robust Federated Learning Through Personalization,'' in \textit{Proc. 38th Int. Conf. Mach. Learn. (ICML)}, PMLR, vol. 139, pp. 6357--6368, 2021.
+    \item Z. Liu, Y. Jiang, J. Shen, M. Peng, K.-Y. Lam, X. Yuan, and X. Liu, ``A Survey on Federated Unlearning: Challenges, Methods, and Future Directions,'' \textit{ACM Comput. Surv.}, vol. 57, no. 1, Art. 19, pp. 1--38, 2024.
+    \item C. Thapa, P. C. M. Arachchige, S. Camtepe, and L. Sun, ``SplitFed: When Federated Learning Meets Split Learning,'' in \textit{Proc. AAAI Conf. Artif. Intell.}, vol. 36, no. 8, pp. 8485--8493, 2022.
+    \item E. T. M. Beltrán et al., ``Decentralized Federated Learning: Fundamentals, State of the Art, Frameworks, Trends, and Challenges,'' \textit{IEEE Commun. Surveys Tuts.}, vol. 25, no. 4, pp. 2983--3013, 2023.
+    \item X. Qiu et al., ``A First Look into the Carbon Footprint of Federated Learning,'' \textit{J. Mach. Learn. Res. (JMLR)}, vol. 24, no. 129, pp. 1--23, 2023.
+\end{enumerate}
+
+\end{document}

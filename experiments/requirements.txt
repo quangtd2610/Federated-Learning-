@@ -1,0 +1,10 @@
+# Reproducibility dependencies for the UCI Handwritten Digits FL benchmark
+# Tested on Python 3.14.3, Windows-11-10.0.26300-SP0
+numpy==2.4.3
+scikit-learn==1.9.0
+scipy==1.17.1
+
+# Document, figure, and equation generation
+matplotlib==3.10.8
+python-docx==1.2.0
+Pillow==12.1.1
